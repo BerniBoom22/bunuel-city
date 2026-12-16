@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Buñuel City — La ciudad sin ley · Calanda 3D</title>
 <meta name="description" content="Buñuel City: videojuego web 3D original de mundo abierto ambientado en una recreación estilizada de Calanda, Teruel, la ciudad de Luis Buñuel. Tambores, cine, melocotón tardío, Los Arcos y el embalse.">
-<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16k">
-<link rel="stylesheet" href="style.css?v=2026-12-16k">
+<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16l">
+<link rel="stylesheet" href="style.css?v=2026-12-16l">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -37,6 +37,7 @@
     <div id="saved-indicator" class="hidden">Guardado ✓</div>
     <div id="pin-hud" class="hidden"></div>
     <div id="toast" class="hidden"></div>
+    <div id="permit-banner" class="hidden"></div>
     <div id="poi-card" class="hidden"><div id="poi-name"></div><div id="poi-desc"></div></div>
     <div id="prompt" class="hidden"></div>
     <div id="dialog" class="hidden"><div id="dialog-name">—</div><div id="dialog-text"></div></div>
@@ -51,12 +52,13 @@
     </div>
     <div id="manolito-choice" class="hidden">
       <div id="manolito-name">Don Manolito · Encargado supremo de La Calandina</div>
-      <div id="manolito-text">«Alto ahí. En La Calandina mando yo, y aquí se pide permiso con <em>respeto absoluto</em>. ¿Qué se le ofrece?»</div>
-      <div id="manolito-buttons">
+      <div id="manolito-text">«Alto ahí. En La Calandina mando yo, y cada cosa se pide con <em>respeto absoluto</em>. ¿Para qué quiere permiso?»</div>
+      <div id="manolito-permits"></div>
+      <div id="manolito-buttons" class="hidden">
         <button id="manolito-yes">🙏 Don Manolito, ¿me da permiso, por favor?</button>
         <button id="manolito-no">Eh, Manolito, voy a lo mío</button>
       </div>
-      <div id="manolito-hint">Pulsa <kbd>1</kbd> / <kbd>2</kbd> o elige con las flechas y <kbd>Enter</kbd></div>
+      <div id="manolito-hint">Elige con <kbd>↑</kbd><kbd>↓</kbd> o <kbd>1</kbd>–<kbd>6</kbd> y <kbd>Enter</kbd> · <kbd>Esc</kbd> cierra</div>
     </div>
     <div id="hud-buttons">
       <button id="btn-mission" title="Ver / ocultar objetivo de misión (J)">📜</button>
@@ -83,7 +85,7 @@
   <div id="start-screen">
     <div class="panel start-panel">
       <div class="kicker">CALANDA · BAJO ARAGÓN · TERUEL</div>
-      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16k" alt="Buñuel City: La ciudad sin ley"></h1>
+      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16l" alt="Buñuel City: La ciudad sin ley"></h1>
       <p class="tagline">Tambores, cine y melocotones en el pueblo de Luis Buñuel. A pie o en coche, tú mandas.</p>
       <button id="btn-play">▶ &nbsp;Jugar en 3D</button>
       <button id="btn-continue" class="secondary hidden">Continuar partida guardada</button>
@@ -115,7 +117,7 @@
   </div>
   <div id="pause-screen" class="hidden">
     <div class="panel pause-panel">
-      <img class="pause-logo" src="logo.svg?v=2026-12-16k" alt="Buñuel City: La ciudad sin ley">
+      <img class="pause-logo" src="logo.svg?v=2026-12-16l" alt="Buñuel City: La ciudad sin ley">
       <h2>⏸ Pausa</h2>
       <p class="pause-sub">Buñuel City · el tambor descansa un momento</p>
       <div id="pause-menu">
@@ -175,8 +177,9 @@
         suenan en el cine, la iglesia sin torre, el milagro de Pellicer, melocotones
         con denominación de origen, el mega complejo de La Calandina —donde manda
         <strong>Don Manolito</strong>, encargado supremo de gafas y dientes de ratón:
-        para trabajar allí hay que pedirle permiso con respeto absoluto, y ojo
-        con tocar la enorme <strong>TORBA</strong> sin su permiso—, Los Arcos y el
+        cada cosa de La Calandina (el <strong>laboratorio</strong> del Cristalero, la
+        enorme <strong>TORBA</strong>, calibrar, el turno, cargar el camión) necesita
+        su propio permiso, que se pide en su diálogo con respeto absoluto—, Los Arcos y el
         embalse. Al noreste, <strong>Alcañiz</strong> con sus 3 kebabs visitables por
         dentro (con el rollo de carne girando); al noroeste por la A-1407,
         <strong>Andorra (Teruel)</strong> minera, con su Museo Minero y el complejo de
@@ -185,7 +188,9 @@
         pesca y barca en el embalse (y a nadar), interiores visitables —iglesia de la
         Esperanza, cine del Centro Buñuel, bar de la plaza y tu casa en la calle
         Virgen del Campo con garaje—, tambor en la plaza, fotos en miradores, petanca
-        y carreras tranquilas.</p>
+        y carreras tranquilas. En La Calandina, <strong>El Cristalero</strong> hace
+        cristales minerales en su laboratorio y <strong>Don Síndrome</strong> pasea
+        preguntando tonterías de filósofo de pueblo.</p>
         <p class="pause-info"><strong>Teletransporte</strong>: abre el mapa con <kbd>Tab</kbd>
         o 🗺 y toca una etiqueta de lugar para aparecer allí al instante, en un buen
         sitio de llegada. Solo etiquetas: no hay teletransporte a cualquier punto.</p>
@@ -254,6 +259,6 @@
   </div>
   <div id="fade"></div>
 </div>
-<script type="module" src="game.js?v=2026-12-16k"></script>
+<script type="module" src="game.js?v=2026-12-16l"></script>
 </body>
 </html>

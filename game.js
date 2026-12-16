@@ -74,10 +74,11 @@ const state = {
   heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
   mohamedDone: false, // escena inicial del cigarro ya superada
   job: null, jobCd: 0, calibCd: 0, // turno repetible en La Calandina y minijuego de calibrado
-  calandinaPermit: false, // permiso de Don Manolito: dura una visita a La Calandina
+  calandinaPermits: { lab: false, torba: false, calibrate: false, job: false, load: false }, // permisos por actividad de Don Manolito: duran una visita
   missionBoxOpen: false, lastDialog: null, dialogForce: false, // objetivo/diálogo ocultos por defecto; 📜/J los despliega
   eyes: new Set(), photos: new Set(), playTime: 0, // coleccionables y progreso
   radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0, museumVisits: 0, cinemaSeen: false,
+  crystalsMade: 0, // cristales minerales hechos con El Cristalero en el laboratorio
   pin: null, discovered: new Set(), // pin propio de destino y lugares descubiertos (diario)
 };
 let savedIndicatorT = 0, lastSaveIndicatorAt = 0;
@@ -98,7 +99,7 @@ function save() {
       mohamed: state.mohamedDone, eyes: [...state.eyes], photos: [...state.photos],
       playTime: Math.round(state.playTime), fishCaught: state.fishCaught, drumPlays: state.drumPlays,
       petancaWins: state.petancaWins, racesDone: state.racesDone, museumVisits: state.museumVisits,
-      cinemaSeen: state.cinemaSeen, health: Math.round(state.health), wanted: state.wanted, loot: state.loot,
+      cinemaSeen: state.cinemaSeen, crystalsMade: state.crystalsMade, health: Math.round(state.health), wanted: state.wanted, loot: state.loot,
       pin: state.pin, discovered: [...state.discovered],
       // Continuar donde lo dejaste: posición, rumbo y vehículo si ibas en uno
       pos: { x: Math.round((car ? car.x : playerState.x) * 10) / 10, z: Math.round((car ? car.z : playerState.z) * 10) / 10,
@@ -546,6 +547,7 @@ const POIS = [
   { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
   { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas, la línea de calibrado y la enorme TORBA. Manda Don Manolito, encargado supremo: para trabajar aquí hay que pedirle permiso con respeto.' },
   { x: 226, z: 380, r: 36, name: 'La TORBA', desc: 'La tolva enorme de La Calandina, con su rótulo gigante: recibe las cajas de melocotones y los deja caer rodando hacia la línea de calibrado. No se toca sin permiso de Don Manolito.' },
+  { x: 176, z: 366, r: 30, name: 'Laboratorio · El Cristalero 🔬', desc: 'El laboratorio de La Calandina: vasos de precipitados, matraces burbujeantes y cristales minerales de colores en vitrinas. El Cristalero mezcla química de laboratorio escolar y te enseña a cristalizar sales. Para trabajar dentro, permiso de Don Manolito.' },
   { x: 96, z: 48, r: 34, name: 'Tu casa 🏠', desc: 'Tu casa en la calle Virgen del Campo de Calanda: entra, duerme para guardar partida y deja el coche en el garaje, que queda guardado entre sesiones.' },
   { x: -330, z: -620, r: 88, name: 'Andorra (Teruel) ⛏️', desc: 'Pueblo minero del Bajo Aragón, de la Ruta del Tambor y el Bombo: iglesia de la Natividad, Museo Minero MWINAS y la memoria del carbón. Y no, no es el país de los Pirineos.' },
   { x: -330, z: -666, r: 40, name: 'Iglesia de la Natividad', desc: 'Iglesia parroquial de Andorra, dedicada a la Natividad de Nuestra Señora, presidiendo la plaza con su torre.' },
@@ -558,7 +560,7 @@ const POIS = [
 const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424,
   gate: { x: 338, z: 365 }, scale: { x: 326, z: 365 }, office: { x: 316, z: 344 },
   dock: { x: 222, z: 365 }, line: { x: 258, z: 392 }, load: { x: 305, z: 376 },
-  pallet: { x: 192, z: 374 }, manolito: { x: 326, z: 359 }, // frente al spawnpoint de la etiqueta (330,365), junto a la báscula y fuera del vial
+  pallet: { x: 210, z: 374 }, lab: { x: 176, z: 366, door: { x: 188, z: 366 }, bench: { x: 171, z: 370 } }, manolito: { x: 326, z: 359 }, // frente al spawnpoint de la etiqueta (330,365), junto a la báscula y fuera del vial
   torba: { x: 226, z: 380, ix: 226, iz: 389 } };
 const inCalandina = (x, z, m = 0) => x > CALANDINA.minX - m && x < CALANDINA.maxX + m && z > CALANDINA.minZ - m && z < CALANDINA.maxZ + m;
 // Alcañiz: pueblo vecino pequeño al noreste, famoso aquí por sus 3 kebabs
@@ -1853,15 +1855,27 @@ function makeBubble() {
 function shout(ped, text, dur = 1.8) {
   if (!ped.bubble) return;
   if (!bubbleCache.has(text)) {
-    const c = document.createElement('canvas'); c.width = 384; c.height = 140;
+    const long = text.length > 22;
+    const c = document.createElement('canvas'); c.width = long ? 560 : 384; c.height = long ? 210 : 140;
     const g = c.getContext('2d');
     g.fillStyle = 'rgba(255,252,240,.96)'; g.strokeStyle = '#7a1f2b'; g.lineWidth = 6;
-    g.beginPath(); g.roundRect(8, 8, 368, 104, 26); g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(168, 110); g.lineTo(192, 136); g.lineTo(216, 110); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = '#33241a'; g.font = 'bold 44px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(text, 192, 62);
+    g.beginPath(); g.roundRect(8, 8, c.width - 16, c.height - 36, 26); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(c.width / 2 - 24, c.height - 30); g.lineTo(c.width / 2, c.height - 4); g.lineTo(c.width / 2 + 24, c.height - 30); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#33241a'; g.font = `bold ${long ? 40 : 44}px Arial,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (!long) g.fillText(text, 192, 62);
+    else { // preguntas de Don Síndrome: a dos o tres líneas
+      const words = text.split(' '), lines = [];
+      let line = '';
+      for (const w of words) {
+        if ((line + ' ' + w).trim().length > 24 && line) { lines.push(line); line = w; }
+        else line = (line + ' ' + w).trim();
+      }
+      if (line) lines.push(line);
+      lines.slice(0, 3).forEach((ln, i) => g.fillText(ln, c.width / 2, 52 + i * 46));
+    }
     bubbleCache.set(text, new THREE.CanvasTexture(c));
   }
+  ped.bubble.scale.set(text.length > 22 ? 4.6 : 3.4, text.length > 22 ? 1.72 : 1.25, 1);
   ped.bubble.material.map = bubbleCache.get(text);
   ped.bubble.material.needsUpdate = true;
   ped.bubble.visible = true;
@@ -2415,11 +2429,11 @@ function makeTruck(label = 'LA CALANDINA') {
         peachT.push([x - 0.75 + (i % 3) * 0.75, 1.32 + l * 0.78, z - 0.4 + Math.floor(i / 3) * 0.8]);
     }
   };
-  for (let i = 0; i < 6; i++) stack(178 + i * 5.4, 368, 2 + (i % 3));
+  for (let i = 0; i < 6; i++) stack(198 + i * 5.4, 368, 2 + (i % 3)); // al este del laboratorio
   for (let i = 0; i < 5; i++) stack(246 + i * 5, 404, 2 + ((i + 1) % 3));
   for (let i = 0; i < 4; i++) stack(272 + i * 5.4, 360, 3);
   for (let i = 0; i < 4; i++) stack(180 + i * 5.4, 420, 2 + (i % 2));
-  addCollider(192, 368, 17, 2.2); addCollider(256, 404, 14, 2.2);
+  addCollider(212, 368, 17, 2.2); addCollider(256, 404, 14, 2.2);
   addCollider(280, 360, 12, 2.2); addCollider(188, 420, 12, 2.2);
   const inst = (geo, material, list) => {
     const im = new THREE.InstancedMesh(geo, material, list.length);
@@ -2432,7 +2446,7 @@ function makeTruck(label = 'LA CALANDINA') {
   inst(new THREE.BoxGeometry(2.4, 0.72, 2.0), mat(0x2a7f62, 0.8), crateT);
   inst(new THREE.SphereGeometry(0.34, 10, 8), mat(0xf59b4c, 0.55), peachT);
   // Contenedores y farolas industriales
-  for (const [x, z, c] of [[172, 358, 0x2471a3], [338, 392, 0xb23a48], [338, 404, 0x2a7f62]]) {
+  for (const [x, z, c] of [[338, 392, 0xb23a48], [338, 404, 0x2a7f62]]) {
     scene.add(box(6.2, 2.7, 2.6, mat(c, 0.6), x, 1.55, z));
     addCollider(x, z, 3.3, 1.5);
   }
@@ -2449,7 +2463,7 @@ function makeTruck(label = 'LA CALANDINA') {
   }
   // Carretillas elevadoras en ruta por el patio
   const forkRoutes = [ // por el vial norte y las franjas oeste/este, sin cruzar naves
-    [[188, 372], [222, 372], [262, 372], [300, 374], [262, 372], [222, 372]],
+    [[194, 372], [222, 372], [262, 372], [300, 374], [262, 372], [222, 372]],
     [[196, 376], [220, 376], [220, 364], [206, 364], [196, 368]],
     [[318, 380], [302, 372], [318, 360], [332, 374], [326, 384]],
   ];
@@ -2577,6 +2591,314 @@ function makeTruck(label = 'LA CALANDINA') {
     scene.add(cyl(0.09, 0.09, 2.6, MAT.metal, CALANDINA.manolito.x, 1.3, CALANDINA.manolito.z - 4.2, 8));
   }
 }
+// --- Laboratorio de La Calandina: El Cristalero y Don Síndrome -------------
+// Laboratorio clásico de cristales minerales y química escolar: vasos de
+// precipitados, matraces burbujeantes y vitrinas de cristales de colores.
+// El Cristalero mezcla y cristaliza sales; Don Síndrome pasea por el
+// complejo preguntando tonterías de filósofo de pueblo.
+let cristalero = null, donSindrome = null, labInterior = null;
+const labBubbles = [], labSmoke = [], labDisplayCrystals = [];
+let labFlame = null, labBigCrystal = null, labCd = 0, labMixStage = 0, labTalkIdx = 0, sindromeIdx = 0;
+const CRISTALERO_LINES = [
+  '¡Mira qué cristal de sulfato me ha salido! Azul como el cielo de Calanda.',
+  'La cristalización es paciencia: disuelves, esperas… y la sal hace arquitectura.',
+  'Este de aquí es de alumbre: transparente y con las aristas perfectas.',
+  'Sin prisa y con gafas de seguridad, que la química se respeta.',
+  'El melocotón madura en el árbol; el cristal, en el vaso. Cada uno a su ritmo.',
+];
+const SINDROME_QUESTIONS = [
+  '¿El melocotón tiene hueso o el hueso tiene melocotón?',
+  '¿La TORBA es una tolva con complejo de grandeza?',
+  '¿Si Don Manolito pide permiso para pedir permiso, quién se lo da?',
+  '¿Los kebabs de Alcañiz cuentan como patrimonio?',
+  '¿Un cristal que crece en un vaso es una piedra con prisa?',
+  '¿La báscula pesa camiones o los camiones pesan a la báscula?',
+  '¿Si la carretilla lleva melocotones, es frutera o transportista?',
+  '¿El ojo de Buñuel parpadea cuando nadie mira?',
+  '¿Andorra es un pueblo o un país que se quedó a vivir aquí?',
+  '¿El tambor suena o somos nosotros los que vibramos?',
+];
+function nameSprite(lines, scale = 2.6) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = lines.length > 1 ? 128 : 80;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(10,14,28,.78)'; g.beginPath(); g.roundRect(36, 8, 440, c.height - 16, 34); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#ffd166'; g.font = 'bold 50px Arial,sans-serif';
+  g.fillText(lines[0], 256, lines.length > 1 ? 42 : 41);
+  if (lines[1]) { g.fillStyle = '#ffffff'; g.font = 'bold 32px Arial,sans-serif'; g.fillText(lines[1], 256, 92); }
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+  spr.scale.set(scale, scale * c.height / 512, 1); spr.position.y = 2.55;
+  return spr;
+}
+{
+  // Sala visitable en el extremo oeste del complejo, puerta al este (al patio)
+  labInterior = interiorShell('laboratorio', CALANDINA.lab.x, CALANDINA.lab.z, Math.PI / 2, 20, 20, 7.5,
+    facadeMat(0xdfe8e2), { doorW: 3.8, flat: true, floorMat: mat(0xb9c8c2),
+      sign: ['LABORATORIO', 'Cristales y química 🔬'],
+      signOpts: { bg: '#14532d', fg: '#ffffff', border: '#7dd3fc', font: 'bold 72px Arial,sans-serif', w: 1024, h: 240 } });
+  const g = labInterior.group;
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xcfeef5, transparent: true, opacity: 0.38, roughness: 0.12, metalness: 0.1 });
+  const liquidMat = c => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, transparent: true, opacity: 0.88, roughness: 0.25 });
+  const benchTop = mat(0x3f5a52, 0.55), benchBody = mat(0xe8ece8, 0.8);
+  function flask(x, y, z, color, s = 1) {
+    const f = new THREE.Group();
+    const body = blob(0.34 * s, glassMat, 0, 0.3 * s, 0, 1, 0.92, 1); body.castShadow = false; f.add(body);
+    f.add(blob(0.29 * s, liquidMat(color), 0, 0.24 * s, 0, 1, 0.72, 1));
+    f.add(cyl(0.11 * s, 0.13 * s, 0.5 * s, glassMat, 0, 0.78 * s, 0, 10));
+    f.position.set(x, y, z); g.add(f);
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.045 * s, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }));
+      b.position.set(x + rand(-0.14, 0.14) * s, y + 0.16 * s, z + rand(-0.14, 0.14) * s);
+      g.add(b); labBubbles.push({ obj: b, baseY: y + 0.14 * s, top: 0.42 * s, ph: rand(0, 6) });
+    }
+    return f;
+  }
+  function beaker(x, y, z, color, s = 1) {
+    const b = new THREE.Group();
+    const cup = cyl(0.3 * s, 0.26 * s, 0.62 * s, glassMat, 0, 0.31 * s, 0, 14); cup.castShadow = false; b.add(cup);
+    b.add(cyl(0.26 * s, 0.23 * s, 0.36 * s, liquidMat(color), 0, 0.2 * s, 0, 14));
+    b.position.set(x, y, z); g.add(b);
+    for (let i = 0; i < 2; i++) {
+      const bub = new THREE.Mesh(new THREE.SphereGeometry(0.04 * s, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+      bub.position.set(x + rand(-0.12, 0.12) * s, y + 0.1 * s, z + rand(-0.12, 0.12) * s);
+      g.add(bub); labBubbles.push({ obj: bub, baseY: y + 0.08 * s, top: 0.3 * s, ph: rand(0, 6) });
+    }
+    return b;
+  }
+  function crystalCluster(x, y, z, color, s = 1) {
+    const cl = new THREE.Group();
+    const cm = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.2, flatShading: true });
+    for (let i = 0; i < 5; i++) {
+      const h = (0.55 + (i % 3) * 0.28) * s;
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.24 * s, 0), cm);
+      shard.scale.set(0.75, h / 0.24, 0.75);
+      shard.position.set((i - 2) * 0.24 * s, h * 0.42, rand(-0.14, 0.14) * s);
+      shard.rotation.z = (i - 2) * 0.22; shard.castShadow = true; cl.add(shard);
+    }
+    cl.position.set(x, y, z); g.add(cl);
+    return cl;
+  }
+  function bench(lx, lz, rotY = 0) {
+    const b = new THREE.Group();
+    b.add(roundedBox(6.4, 0.22, 1.7, benchTop, 0, 1.18, 0, 0.06));
+    b.add(box(6.1, 1.05, 1.45, benchBody, 0, 0.56, 0));
+    for (const dx of [-2, 0, 2]) b.add(box(1.5, 0.7, 0.08, mat(0x9fb8ae, 0.6), dx, 0.58, 0.76, false));
+    b.position.set(lx, 0, lz); b.rotation.y = rotY; g.add(b);
+    return b;
+  }
+  // Mesa central del Cristalero (local -4,-6.5) y mesas laterales
+  bench(-4, -6.5); bench(4.5, -6.5); bench(-8.3, 1.5, Math.PI / 2); bench(8.3, 1.5, Math.PI / 2);
+  addCollider(169.5, 370, 0.95, 3.3); addCollider(169.5, 361.5, 0.95, 3.3);
+  addCollider(177.5, 374.3, 3.3, 0.95); addCollider(177.5, 357.7, 3.3, 0.95);
+  // Cristalería por todas partes: matraces, vasos y probetas de colores
+  flask(-5.6, 1.3, -6.5, 0x2e7fd9, 1.25); flask(-2.6, 1.3, -6.7, 0x37c978, 1.0);
+  beaker(-4.1, 1.3, -6.1, 0x9b59d0, 1.15); beaker(-6.8, 1.3, -6.2, 0xf59b4c, 0.9);
+  flask(3.4, 1.3, -6.5, 0xe14b7a, 1.1); beaker(5.6, 1.3, -6.4, 0x2ec4b6, 1.0);
+  flask(-8.3, 1.3, -0.5, 0xf2c14e, 1.0); beaker(-8.3, 1.3, 2.6, 0x2e7fd9, 0.95);
+  flask(8.3, 1.3, 0.4, 0x37c978, 1.05); beaker(8.3, 1.3, 3.0, 0xe14b7a, 0.9);
+  for (let i = 0; i < 6; i++) { // probetas en su gradilla
+    const tx = 1.8 + i * 0.42;
+    g.add(cyl(0.11, 0.11, 0.85, glassMat, tx, 1.72, -6.9, 8));
+    g.add(cyl(0.09, 0.09, 0.45, liquidMat([0x2e7fd9, 0xe14b7a, 0xf2c14e, 0x37c978, 0x9b59d0, 0xf59b4c][i]), tx, 1.52, -6.9, 8));
+  }
+  g.add(box(2.9, 0.14, 0.5, mat(0x8a6a44), 2.85, 1.38, -6.9, false));
+  // Mechero con llama y humo suave de colores
+  g.add(cyl(0.22, 0.3, 0.5, MAT.metal, -1.2, 1.55, -6.5, 10));
+  labFlame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.72, 10),
+    new THREE.MeshStandardMaterial({ color: 0x5ab0ff, emissive: 0x2e7fd9, emissiveIntensity: 2.4, transparent: true, opacity: 0.9 }));
+  labFlame.position.set(-1.2, 2.15, -6.5); g.add(labFlame);
+  flask(-1.2, 2.35, -6.5, 0x2ec4b6, 0.85);
+  for (let i = 0; i < 7; i++) {
+    const puff = blob(0.3, new THREE.MeshStandardMaterial({
+      color: [0xbfe3ff, 0xffd6ec, 0xd8ffd0][i % 3], transparent: true, opacity: 0.4, roughness: 1 }),
+      -1.2 + rand(-0.2, 0.2), 3.2, -6.5 + rand(-0.2, 0.2));
+    puff.castShadow = false; g.add(puff);
+    labSmoke.push({ obj: puff, ph: i / 7 });
+  }
+  // Pizarra con fórmulas y estanterías con frascos en la pared del fondo
+  const board = sign(['CRISTALIZACIÓN', 'CuSO₄ · 5H₂O → 💎 azul', 'alumbre → 💎 transparente'], 8.6, 3.1,
+    { bg: '#1e3a2f', fg: '#eafff2', border: '#8a6a44', font: 'bold 58px Georgia,serif', w: 1024, h: 370 });
+  board.position.set(4.2, 4.6, -9.65); g.add(board);
+  for (const sx of [-7.6, 8.6]) {
+    for (let lvl = 0; lvl < 3; lvl++) {
+      g.add(box(3.4, 0.16, 0.7, mat(0x8a6a44), sx, 2.1 + lvl * 1.35, -9.45, false));
+      for (let i = 0; i < 5; i++)
+        g.add(cyl(0.2, 0.22, 0.72, liquidMat([0x2e7fd9, 0xe14b7a, 0xf2c14e, 0x37c978, 0x9b59d0][(i + lvl) % 5]),
+          sx - 1.3 + i * 0.65, 2.55 + lvl * 1.35, -9.45, 10));
+    }
+  }
+  // Vitrinas de cristales minerales brillantes + cristal grande de la mesa
+  for (const [vx, vz] of [[7.8, -3.4], [-7.8, -3.4]]) {
+    g.add(box(2.6, 1.1, 1.3, mat(0x4a3826), vx, 0.55, vz));
+    const caseGlass = box(2.6, 1.7, 1.3, glassMat, vx, 1.95, vz, false); caseGlass.castShadow = false; g.add(caseGlass);
+    crystalCluster(vx - 0.65, 1.12, vz, 0x9b59d0, 0.9);
+    crystalCluster(vx + 0.65, 1.12, vz, 0x2ec4b6, 0.8);
+    const [wx, wz] = [176 + vz, 366 - vx]; addCollider(wx, wz, 0.8, 1.45);
+  }
+  labBigCrystal = crystalCluster(-4, 1.3, -5.55, 0x2e7fd9, 1.15);
+  // Cristales hechos por el jugador, en la repisa de la vitrina sur
+  for (let i = 0; i < 8; i++) {
+    const cl = crystalCluster(-6.3 + i * 1.8, 0.35, 8.9,
+      [0x2e7fd9, 0xe14b7a, 0xf2c14e, 0x37c978, 0x9b59d0, 0x2ec4b6, 0xf59b4c, 0x7dd3fc][i], 0.75);
+    cl.visible = false; labDisplayCrystals.push(cl);
+  }
+  g.add(box(15, 0.3, 1.2, mat(0x4a3826), 0, 0.2, 8.9, false));
+  const shelfSign = sign('💎 TUS CRISTALES', 5.4, 1.0,
+    { bg: '#274156', fg: '#bfe3ff', border: '#7dd3fc', font: 'bold 58px Arial,sans-serif' });
+  shelfSign.position.set(0, 1.7, 9.55); shelfSign.rotation.y = Math.PI; g.add(shelfSign);
+  // Cartel interior y ventanales altos
+  const inSign = sign(['LABORATORIO', 'Cristales y química 🔬'], 9, 2.4,
+    { bg: '#14532d', fg: '#ffffff', border: '#7dd3fc', font: 'bold 72px Arial,sans-serif', w: 1024, h: 270 });
+  inSign.position.set(-2, 5.9, -9.68); g.add(inSign);
+  for (const sd of [-1, 1]) for (let i = 0; i < 3; i++)
+    g.add(box(0.18, 2.4, 3.4, MAT.window, sd * 9.8, 5.4, -5 + i * 5.5, false));
+  // Chimenea de ventilación en el tejado
+  const vent = cyl(0.55, 0.7, 2.6, MAT.metal, 0, 0, 0, 12);
+  vent.position.set(170, 9.2, 360); scene.add(vent);
+  scene.add(cyl(0.95, 0.95, 0.35, mat(0x2a5d34, 0.6), 170, 10.6, 360, 12));
+  // EL CRISTALERO: bata blanca, gafas de seguridad y guantes azules
+  const cp = makePerson({ skin: 0xd99e72, shirt: 0xf6f8f6, pants: 0x33415c, hair: 0x6b5a44 });
+  cp.hips.add(cyl(0.42, 0.58, 0.95, mat(0xf6f8f6, 0.85), 0, -0.18, 0, 16)); // faldón de la bata
+  cp.hips.add(box(0.5, 0.34, 0.08, mat(0x7dd3fc, 0.6), 0, 0.52, 0.27, false)); // bolsillo con probetas
+  for (const arm of [cp.armL, cp.armR]) arm.add(blob(0.11, mat(0x2e7fd9, 0.7), 0, -0.72, 0, 0.95, 1.15, 1)); // guantes
+  const goggle = roundedBox(0.56, 0.2, 0.14, new THREE.MeshStandardMaterial({
+    color: 0x9fdcff, transparent: true, opacity: 0.55, roughness: 0.15 }), 0, 0.28, 0.24, 0.07);
+  cp.headG.add(goggle);
+  cp.headG.add(box(0.58, 0.07, 0.4, mat(0x2e7fd9, 0.7), 0, 0.4, 0.02, false)); // cinta de las gafas
+  cp.group.add(nameSprite(['El Cristalero', 'LABORATORIO 🔬'], 3.1));
+  cp.group.position.set(168.2, 0.2, 370); cp.group.rotation.y = Math.PI / 2; // tras la mesa, mirando a la puerta
+  scene.add(cp.group);
+  const cbub = makeBubble(); cp.group.add(cbub);
+  cristalero = { ...cp, bubble: cbub, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    isWorker: true, isCristalero: true, stationary: true, homeHeading: Math.PI / 2, greetCd: 0,
+    x: 168.2, z: 370, tx: 168.2, tz: 370, heading: Math.PI / 2, speed: 0, wait: 999, scared: 0, fallen: 0 };
+  peds.push(cristalero);
+  // DON SÍNDROME: chaval joven con gorra y sudadera, dando vueltas por el
+  // complejo y preguntando tonterías de filósofo de pueblo. Entrañable.
+  const sp = makePerson({ skin: 0xe8b48c, shirt: 0xe9c46a, pants: 0x3a5a8c, hair: 0x2a1c10 });
+  sp.hips.add(roundedBox(0.44, 0.3, 0.12, mat(0xd9a441, 0.9), 0, 0.12, 0.27, 0.08)); // bolsillo canguro
+  sp.headG.add(blob(0.29, mat(0xb23a48, 0.85), 0, 0.47, -0.02, 1, 0.62, 1)); // gorra
+  const brim = roundedBox(0.42, 0.06, 0.42, mat(0xb23a48, 0.85), 0, 0.42, 0.34, 0.03);
+  brim.rotation.x = 0.16; sp.headG.add(brim);
+  sp.group.add(nameSprite(['Don Síndrome'], 2.5));
+  sp.group.position.set(300, 0.2, 372); scene.add(sp.group);
+  const sbub = makeBubble(); sp.group.add(sbub);
+  donSindrome = { ...sp, bubble: sbub, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    isWorker: true, isSindrome: true, greetCd: 0, chatCd: 5, followT: 0,
+    x: 300, z: 372, tx: 258, tz: 394, heading: -Math.PI / 2, speed: 1.65, wait: 0, scared: 0, fallen: 0 };
+  peds.push(donSindrome);
+}
+const SINDROME_SPOTS = [[222, 364], [258, 394], [305, 376], [316, 352], [205, 372], [308, 358],
+  [228, 402], [286, 402], [196, 366], [226, 392], [330, 368], [272, 360]];
+function syncLabCrystals() {
+  labDisplayCrystals.forEach((cl, i) => { cl.visible = i < Math.min(8, state.crystalsMade); });
+}
+function talkCristalero() {
+  const line = CRISTALERO_LINES[labTalkIdx++ % CRISTALERO_LINES.length];
+  if (cristalero) shout(cristalero, '¡Cristales! 🔬', 2);
+  toast(`🔬 El Cristalero: «${line}»`, 4.4);
+  sfx.shout();
+  return true;
+}
+function helpCrystal() {
+  if (!hasPermit('lab'))
+    return denyCalandinaActivity('trabajar en el laboratorio', '¡El laboratorio no se toca sin permiso!', 'lab');
+  if (labMixStage === 0) {
+    if (labCd > 0) {
+      toast(`🔬 El Cristalero: «El último cristal aún se está formando (${Math.ceil(labCd)} s). Paciencia, que la sal no tiene prisa.»`, 3.8);
+      return true;
+    }
+    labMixStage = 1;
+    if (cristalero) shout(cristalero, '¡A mezclar! 🧪', 2);
+    toast('🔬 El Cristalero: «Primero, la sal azul en el agua caliente. Pulsa Acción cuando burbujee fuerte.»', 4.2);
+    sfx.pickup();
+    return true;
+  }
+  if (labMixStage === 1) {
+    const phase = (performance.now() / 1500) % 1; // mismo ritmo que la calibradora
+    if (phase <= 0.34 || phase >= 0.76) {
+      sfx.whoosh();
+      toast('🧪 Aún no burbuja fuerte… espera al momento justo y pulsa Acción.', 2.4);
+      return true;
+    }
+    labMixStage = 2;
+    spawnParticles(171, 2.6, 370, 0x2e7fd9, 16, 2.6, 0.9);
+    sfx.splash();
+    toast('🔬 «¡Ahora a remover despacio, sin salpicar! Pulsa Acción otra vez en el burbujeo fuerte.»', 4);
+    return true;
+  }
+  const phase = (performance.now() / 1500) % 1;
+  if (phase <= 0.34 || phase >= 0.76) {
+    sfx.whoosh();
+    toast('🧪 Removiendo… espera al burbujeo fuerte para el toque final.', 2.4);
+    return true;
+  }
+  labMixStage = 0; labCd = 60; state.crystalsMade++;
+  const reward = state.crystalsMade === 1 ? 40 : 20;
+  state.money += reward;
+  syncLabCrystals();
+  if (cristalero) shout(cristalero, '¡Qué cristal! 💎', 2.6);
+  spawnParticles(171, 3, 370, 0x7dd3fc, 26, 3.4, 1.2);
+  sfx.collect(); setTimeout(() => sfx.money(), 350);
+  toast(`💎 ¡Cristal formado! El Cristalero lo pone en tu vitrina (${state.crystalsMade} en total). +${reward} € de la cooperativa.`, 4.6);
+  save(); updateHUD();
+  return true;
+}
+function talkSindrome() {
+  const q = SINDROME_QUESTIONS[sindromeIdx++ % SINDROME_QUESTIONS.length];
+  if (donSindrome) { shout(donSindrome, q, 3.4); donSindrome.chatCd = rand(14, 24); }
+  toast(`🤔 Don Síndrome pregunta: «${q}»`, 4.2);
+  sfx.shout();
+  return true;
+}
+function updateLab(dt, t) {
+  labCd = Math.max(0, labCd - dt);
+  for (const b of labBubbles) {
+    const u = (t * 0.55 + b.ph) % 1;
+    b.obj.position.y = b.baseY + u * b.top;
+    b.obj.material.opacity = 0.75 * (1 - u * 0.7);
+  }
+  for (const s of labSmoke) {
+    const u = (t * 0.22 + s.ph) % 1;
+    s.obj.position.y = 3.15 + u * 2.6;
+    s.obj.position.x = -1.2 + Math.sin(t * 1.3 + s.ph * 9) * 0.35 * u;
+    const sc = 0.7 + u * 1.5; s.obj.scale.set(sc, sc, sc);
+    s.obj.material.opacity = 0.42 * (1 - u);
+  }
+  if (labFlame) labFlame.scale.set(1, 1 + Math.sin(t * 13) * 0.18, 1);
+  if (labBigCrystal) {
+    labBigCrystal.rotation.y += dt * 0.5;
+    const grow = labMixStage ? 1.25 + Math.sin(t * 5) * 0.1 : 1;
+    labBigCrystal.scale.setScalar(grow);
+  }
+  // El Cristalero mezcla sin parar: remueve, vierte y admira su obra
+  if (cristalero && cristalero.fallen <= 0) {
+    const cyc = Math.sin(t * 0.55);
+    cristalero.armR.rotation.x = -1.05 + Math.sin(t * 4.6) * 0.34; // removiendo el matraz
+    cristalero.armR.rotation.z = Math.cos(t * 4.6) * 0.3;
+    cristalero.armL.rotation.x = cyc > 0.55 ? -1.7 : -0.55 + Math.sin(t * 1.8) * 0.14; // vierte de vez en cuando
+    cristalero.headG.rotation.x = 0.24 + Math.sin(t * 1.4) * 0.07; // mirando la mezcla
+  }
+  // Don Síndrome: pasea, pregunta tonterías y a veces te sigue un rato
+  if (donSindrome && state.playing) {
+    const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+    const d = dist2d(donSindrome.x, donSindrome.z, px, pz);
+    donSindrome.chatCd = Math.max(0, (donSindrome.chatCd || 0) - dt);
+    donSindrome.followT = Math.max(0, (donSindrome.followT || 0) - dt);
+    if (!state.inCar && inCalandina(px, pz, 6) && d < 11 && donSindrome.chatCd <= 0 && donSindrome.scared <= 0) {
+      const q = SINDROME_QUESTIONS[sindromeIdx++ % SINDROME_QUESTIONS.length];
+      shout(donSindrome, q, 3.4);
+      donSindrome.chatCd = rand(16, 28);
+      if (Math.random() < 0.45) donSindrome.followT = 9; // te sigue preguntando unos metros
+    }
+    if (donSindrome.followT > 0 && !state.inCar && inCalandina(px, pz, 10)) {
+      if (d > 3.2) { donSindrome.tx = px; donSindrome.tz = pz; donSindrome.wait = 0; donSindrome.speed = 2.5; }
+      else { donSindrome.tx = donSindrome.x; donSindrome.tz = donSindrome.z; donSindrome.speed = 1.65; }
+    } else donSindrome.speed = 1.65;
+  }
+}
 // Vida de los kebabs: el rollo gira, la resistencia brilla y el tejado se
 // oculta cuando entras (casa de muñecas) para que la cámara no se rompa.
 function updateKebabs(dt, t) {
@@ -2594,6 +2916,11 @@ function updateKebabs(dt, t) {
 }
 // Vida del complejo: carretillas, camión, cinta de calibrado y turno repetible
 function updateCalandina(dt, t) {
+  updateLab(dt, t);
+  if (permitBannerT > 0) {
+    permitBannerT -= dt;
+    if (permitBannerT <= 0) { const b = $('permit-banner'); if (b) b.classList.add('hidden'); }
+  }
   for (const f of forklifts) {
     if (f.pause > 0) { f.pause -= dt; f.carriage.position.y = 0.55 + Math.sin(t * 1.4 + f.phase) * 0.35; }
     else {
@@ -2647,12 +2974,12 @@ function updateCalandina(dt, t) {
   torbaCd = Math.max(0, torbaCd - dt);
   permitWarnCd = Math.max(0, permitWarnCd - dt);
   // El permiso de Don Manolito dura una visita: al salir del complejo caduca
-  if (state.playing && state.calandinaPermit && !manolitoChoiceOpen) {
+  if (state.playing && anyPermit() && !manolitoChoiceOpen) {
     const px0 = state.inCar ? state.inCar.x : playerState.x;
     const pz0 = state.inCar ? state.inCar.z : playerState.z;
     if (!inCalandina(px0, pz0, 8)) {
-      state.calandinaPermit = false;
-      toast('🏭 Has salido de La Calandina: el permiso de Don Manolito ha caducado. Al volver, a pedirlo con respeto.', 3.6);
+      clearPermits();
+      toast('🏭 Has salido de La Calandina: los permisos de Don Manolito han caducado. Al volver, a pedirlos con respeto.', 3.6);
     }
   }
   // Melocotones cayendo rodando por la TORBA hacia la cinta
@@ -2672,9 +2999,9 @@ function updateCalandina(dt, t) {
   }
   // Turno repetible: palet del almacén al muelle de expediciones
   // Sin permiso de Don Manolito el turno no avanza dentro del complejo.
-  if (state.job && state.playing && !introActive() && !state.calandinaPermit &&
+  if (state.job && state.playing && !introActive() && !hasPermit('job') &&
       inCalandina(state.inCar ? state.inCar.x : playerState.x, state.inCar ? state.inCar.z : playerState.z)) {
-    denyCalandinaActivity('seguir con el turno');
+    denyCalandinaActivity('seguir con el turno', null, 'job');
   } else if (state.job && state.playing && !introActive()) {
     const target = state.job.stage === 0 ? CALANDINA.pallet : CALANDINA.load;
     const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
@@ -2688,7 +3015,7 @@ function updateCalandina(dt, t) {
         state.job = null; state.jobCd = 75; marker.visible = false;
         state.money += 60; sfx.money();
         spawnParticles(px, 2.5, pz, 0xf59b4c, 18, 3.4, 1);
-        state.calandinaPermit = false; // turno terminado: el permiso se agota
+        state.calandinaPermits.job = false; // turno terminado: ese permiso se agota
         toast('🍑 Turno en La Calandina completado: +60 €. Don Manolito asiente: «Así, con respeto». Para otro turno, a pedir permiso.', 4.5);
         updateHUD();
       }
@@ -2697,9 +3024,9 @@ function updateCalandina(dt, t) {
 }
 function startCalandinaJob() {
   if (state.job) { toast('🏭 Ya tienes un turno en marcha: sigue el marcador amarillo.'); return; }
-  if (!state.calandinaPermit) { // el encargado no decide: decide Don Manolito
+  if (!hasPermit('job')) { // el encargado no decide: decide Don Manolito
     if (calandinaBoss) shout(calandinaBoss, 'Lo que diga Don Manolito.', 2.2);
-    denyCalandinaActivity('empezar un turno');
+    denyCalandinaActivity('empezar un turno', null, 'job');
     return;
   }
   if (state.jobCd > 0) { toast(`🏭 Don Manolito está organizando el siguiente turno (${Math.ceil(state.jobCd)} s).`); return; }
@@ -2709,13 +3036,26 @@ function startCalandinaJob() {
   toast('🏭 Turno en La Calandina: recoge un palet de melocotones en el almacén.', 4.5);
   sfx.pickup();
 }
-// --- Don Manolito: respeto absoluto y permiso para trabajar -----------------
-// Para hacer cosas dentro de La Calandina (misión 10, turno, calibrar,
-// cargar, usar la TORBA) hay que pedir permiso a Manolito con educación.
-// El permiso dura una visita: caduca al salir del complejo o al completar
-// el turno. La opción irrespetuosa lo deniega y toca volver a pedirlo bien.
-let manolitoChoiceOpen = false, manolitoSel = 0;
-let permitWarnCd = 0, torbaCd = 0, torbaAnimT = 0;
+// --- Don Manolito: diálogo principal y permisos por actividad -------------
+// Cada cosa interactuable de La Calandina tiene su permiso: laboratorio,
+// TORBA, calibrado, turno/misión y carga/muelle. Se piden en el diálogo
+// principal de Manolito, con respeto absoluto; duran una visita.
+const PERMIT_ACTIVITIES = [
+  { kind: 'lab', icon: '🔬', name: 'Trabajar en el laboratorio', detail: 'con El Cristalero' },
+  { kind: 'torba', icon: '🍑', name: 'Usar la TORBA', detail: 'echar cajas a la tolva' },
+  { kind: 'calibrate', icon: '🍑', name: 'Calibrar melocotones', detail: 'línea de calibrado' },
+  { kind: 'job', icon: '🏭', name: 'Turno de palets / misión', detail: 'trabajo de la cooperativa' },
+  { kind: 'load', icon: '🚚', name: 'Cargar camión y muelle', detail: 'báscula, descarga y expediciones' },
+];
+const permitActivity = kind => PERMIT_ACTIVITIES.find(a => a.kind === kind);
+function hasPermit(kind) { return !!(state.calandinaPermits && state.calandinaPermits[kind]); }
+function anyPermit() { return PERMIT_ACTIVITIES.some(a => hasPermit(a.kind)); }
+function clearPermits() { for (const a of PERMIT_ACTIVITIES) state.calandinaPermits[a.kind] = false; }
+function missionPermitKind(stepIdx) {
+  return stepIdx === 0 ? 'job' : stepIdx === 4 ? 'calibrate' : [2, 3, 5].includes(stepIdx) ? 'load' : null;
+}
+let manolitoChoiceOpen = false, manolitoSel = 0, manolitoMode = 'list', manolitoAskKind = null, manolitoAskSel = 0;
+let permitWarnCd = 0, torbaCd = 0, torbaAnimT = 0, permitBannerT = 0;
 function restoreCalandinaMarker() {
   const step = currentStep();
   if (step) { marker.visible = true; marker.position.set(step.x, groundHeight(step.x, step.z), step.z); }
@@ -2724,55 +3064,119 @@ function restoreCalandinaMarker() {
     marker.visible = true; marker.position.set(t.x, 0, t.z);
   } else marker.visible = false;
 }
-function denyCalandinaActivity(what = 'hacer eso', shoutText = null) {
+function showPermitBanner(kind) {
+  const act = permitActivity(kind);
+  const el = $('permit-banner');
+  if (!el) return;
+  el.textContent = `✋ Primero debes pedir permiso a Don Manolito${act ? ` · ${act.icon} ${act.name}` : ''}`;
+  el.classList.remove('hidden');
+  permitBannerT = 4.2;
+}
+function denyCalandinaActivity(what = 'hacer eso', shoutText = null, kind = null) {
+  showPermitBanner(kind);
   if (permitWarnCd <= 0) { // aviso con su grito, sin repetir cada frame
     if (manolito) shout(manolito, shoutText || '¡Alto! ¡Respeto y permiso!', 2.4);
     sfx.shout();
-    toast(`✋ ¡Alto! Primero pide permiso a Don Manolito para ${what}. Te espera frente a la puerta, junto a la báscula.`, 4);
+    toast(`✋ Primero debes pedir permiso a Don Manolito para ${what}. Te espera frente a la puerta, junto a la báscula.`, 4);
     permitWarnCd = 5;
   }
   marker.visible = true; // el marcador apunta a Don Manolito hasta que dé permiso
   marker.position.set(CALANDINA.manolito.x, 0, CALANDINA.manolito.z);
   return false;
 }
-function setManolitoSel(sel) {
-  manolitoSel = sel;
-  $('manolito-yes').classList.toggle('selected', sel === 0);
-  $('manolito-no').classList.toggle('selected', sel === 1);
+function renderManolitoMenu() {
+  const list = $('manolito-permits');
+  if (list) {
+    list.innerHTML = '';
+    PERMIT_ACTIVITIES.forEach((act, i) => {
+      const b = document.createElement('button');
+      b.className = 'permit-btn' + (manolitoMode === 'list' && manolitoSel === i ? ' selected' : '');
+      b.textContent = `${hasPermit(act.kind) ? '✅' : '🔒'} ${act.icon} ${act.name} · ${act.detail}`;
+      b.onclick = () => selectPermit(i);
+      b.onmouseenter = () => { if (manolitoMode === 'list') { manolitoSel = i; renderManolitoMenu(); } };
+      list.appendChild(b);
+    });
+    const close = document.createElement('button');
+    close.className = 'permit-btn permit-close' + (manolitoMode === 'list' && manolitoSel === PERMIT_ACTIVITIES.length ? ' selected' : '');
+    close.textContent = '↩ Gracias, Don Manolito (cerrar)';
+    close.onclick = () => selectPermit(PERMIT_ACTIVITIES.length);
+    close.onmouseenter = () => { if (manolitoMode === 'list') { manolitoSel = PERMIT_ACTIVITIES.length; renderManolitoMenu(); } };
+    list.appendChild(close);
+    list.classList.toggle('hidden', manolitoMode !== 'list');
+  }
+  $('manolito-buttons').classList.toggle('hidden', manolitoMode !== 'ask');
+  if (manolitoMode === 'list') {
+    $('manolito-text').innerHTML = '«Alto ahí. En La Calandina mando yo, y cada cosa se pide con <em>respeto absoluto</em>. ¿Para qué quiere permiso?»';
+    $('manolito-hint').innerHTML = 'Elige con <kbd>↑</kbd><kbd>↓</kbd> o <kbd>1</kbd>–<kbd>6</kbd> y <kbd>Enter</kbd> · <kbd>Esc</kbd> cierra';
+  } else {
+    const act = permitActivity(manolitoAskKind);
+    $('manolito-text').innerHTML = `«¿Permiso para <em>${act ? act.name.toLowerCase() : 'eso'}</em>? Pídalo como es debido.»`;
+    $('manolito-hint').innerHTML = 'Pulsa <kbd>1</kbd> / <kbd>2</kbd> o elige con las flechas y <kbd>Enter</kbd>';
+    $('manolito-yes').classList.toggle('selected', manolitoAskSel === 0);
+    $('manolito-no').classList.toggle('selected', manolitoAskSel === 1);
+  }
+}
+function setManolitoSel(sel) { // compatibilidad: en lista mueve el cursor; al pedir, elige respuesta
+  if (manolitoMode === 'list') manolitoSel = ((sel % 6) + 6) % 6;
+  else manolitoAskSel = sel === 0 ? 0 : 1;
+  renderManolitoMenu();
 }
 function askManolito() {
   if (manolitoChoiceOpen) return;
-  if (state.calandinaPermit) {
-    if (manolito) shout(manolito, 'Permiso vigente. ¡A trabajar!', 2.2);
-    toast('👓 Don Manolito: «Permiso vigente para esta visita. Y con respeto, ¿eh?»', 3.4);
-    return;
-  }
-  manolitoChoiceOpen = true;
-  setManolitoSel(0);
+  manolitoChoiceOpen = true; manolitoMode = 'list'; manolitoSel = 0; manolitoAskKind = null;
+  renderManolitoMenu();
   $('manolito-choice').classList.remove('hidden');
   $('prompt').classList.add('hidden');
   if (manolito) shout(manolito, '¿Qué se le ofrece?', 2.2);
   sfx.shout();
 }
+function closeManolitoMenu() {
+  manolitoChoiceOpen = false; manolitoMode = 'list'; manolitoAskKind = null;
+  $('manolito-choice').classList.add('hidden');
+  restoreCalandinaMarker();
+}
+function selectPermit(i) {
+  if (!manolitoChoiceOpen) return;
+  if (i >= PERMIT_ACTIVITIES.length) { closeManolitoMenu(); return; }
+  const act = PERMIT_ACTIVITIES[i];
+  manolitoSel = i;
+  if (hasPermit(act.kind)) {
+    if (manolito) shout(manolito, 'Permiso vigente. ¡A trabajar!', 2.2);
+    toast(`👓 Don Manolito: «Permiso vigente para ${act.name.toLowerCase()} en esta visita. Y con respeto, ¿eh?»`, 3.4);
+    renderManolitoMenu();
+    return;
+  }
+  manolitoMode = 'ask'; manolitoAskKind = act.kind; manolitoAskSel = 0;
+  renderManolitoMenu();
+}
 function chooseManolito(respectful) {
   if (!manolitoChoiceOpen) return;
-  manolitoChoiceOpen = false;
-  $('manolito-choice').classList.add('hidden');
-  if (respectful) {
-    state.calandinaPermit = true;
+  if (manolitoMode === 'list') { selectPermit(manolitoSel); return; }
+  const act = permitActivity(manolitoAskKind);
+  manolitoMode = 'list';
+  if (respectful && act) {
+    state.calandinaPermits[act.kind] = true;
     if (manolito) shout(manolito, 'Permiso concedido. Y con respeto, ¿eh?', 2.8);
-    toast('👓 Don Manolito concede el permiso para esta visita: «Permiso concedido. Y con respeto, ¿eh?»', 4);
+    toast(`👓 Don Manolito concede el permiso: ${act.icon} ${act.name} desbloqueado para esta visita.`, 4);
     sfx.pickup();
-    restoreCalandinaMarker();
+    const banner = $('permit-banner'); if (banner) banner.classList.add('hidden');
+    permitBannerT = 0;
   } else {
-    state.calandinaPermit = false;
     if (manolito) shout(manolito, '¡¿Cómo?! ¡Respeto absoluto!', 2.8);
-    toast('👓 Don Manolito se ajusta las gafas: «¡¿Cómo?! Aquí se pide permiso con respeto. Vuelve cuando sepas pedirlo.» Sin permiso no hay trabajo en La Calandina.', 4.6);
+    toast('👓 Don Manolito se ajusta las gafas: «¡¿Cómo?! Aquí se pide permiso con respeto. Vuelve cuando sepas pedirlo.»', 4.6);
     sfx.shout();
-    marker.visible = true;
-    marker.position.set(CALANDINA.manolito.x, 0, CALANDINA.manolito.z);
   }
+  manolitoAskKind = null;
+  renderManolitoMenu(); // de vuelta a la lista, con los estados actualizados
   updateHUD();
+}
+function manolitoConfirm() { // Enter / A del mando según el modo
+  if (manolitoMode === 'list') selectPermit(manolitoSel);
+  else chooseManolito(manolitoAskSel === 0);
+}
+function manolitoMove(dir) {
+  if (manolitoMode === 'list') setManolitoSel(manolitoSel + dir);
+  else setManolitoSel(manolitoAskSel === 0 ? 1 : 0);
 }
 $('manolito-yes').onclick = () => chooseManolito(true);
 $('manolito-no').onclick = () => chooseManolito(false);
@@ -2780,8 +3184,8 @@ $('manolito-yes').onmouseenter = () => setManolitoSel(0);
 $('manolito-no').onmouseenter = () => setManolitoSel(1);
 // Usar la TORBA: echar una caja y ver caer los melocotones rodando
 function useTorba() {
-  if (!state.calandinaPermit)
-    return denyCalandinaActivity('tocar la TORBA', '¡La TORBA no se toca sin permiso!');
+  if (!hasPermit('torba'))
+    return denyCalandinaActivity('tocar la TORBA', '¡La TORBA no se toca sin permiso!', 'torba');
   if (torbaAnimT > 0) { toast('🍑 La TORBA ya está tragando melocotones…'); return true; }
   torbaAnimT = 2.3;
   sfx.torba();
@@ -3250,6 +3654,7 @@ function routineSpot(p) {
   if (p.isKid) return h >= 8 && h < 21 ? [rand(-20, 20), rand(6, 26)] : pick(HOME_SPOTS);
   if (p.isAlcaniz) return h >= 22 || h < 7 ? [800 + rand(-34, 34), rand(-40, 30)] : pick(ALCANIZ_SPOTS);
   if (p.isAndorra) return h >= 22 || h < 7 ? [-330 + rand(-40, 40), -620 + rand(-36, 36)] : pick(ANDORRA_SPOTS);
+  if (p.isSindrome) return pick(SINDROME_SPOTS);
   if (p.isWorker || p.isBoss) return pick(CALANDINA_SPOTS);
   if (h >= 22.5 || h < 6.5) return pick(HOME_SPOTS); // a casa, que mañana madruga el pueblo
   if (h < 10) return pick([[18, 24], [-24, 22], [96, -26], [0, 16], [-84, -4]]); // tienda, bar, farmacia, CBC
@@ -4155,7 +4560,7 @@ const MISSIONS = [
     title: '10 · La Calandina: turno de melocotón', reward: 220,
     intro: [['Don Manolito', 'Alto ahí. Soy Don Manolito, encargado supremo de La Calandina. Aquí entra el melocotón de media comarca y mando yo: para trabajar, primero se pide permiso con respeto.']],
     steps: [
-      { x: CALANDINA.office.x, z: CALANDINA.office.z + 12, r: 11, text: 'Ve a La Calandina, pide permiso a Don Manolito y preséntate en la oficina', dialog: [['Don Manolito', 'Permiso concedido, y con respeto. Primero, cosecha: trae 6 cajas de melocotones de la huerta del Guadalope. Al volver, permiso otra vez: cada visita, su permiso.']] },
+      { x: CALANDINA.office.x, z: CALANDINA.office.z + 12, r: 11, text: 'Ve a La Calandina, pide permiso a Don Manolito y preséntate en la oficina', dialog: [['Don Manolito', 'Permiso concedido, y con respeto. Primero, cosecha: trae 6 cajas de melocotones de la huerta del Guadalope. Al volver, pide el permiso que toque: cada cosa de La Calandina tiene el suyo.']] },
       { x: 400, z: 60, r: 26, collect: 6, pickup: 'peachbox', timer: 190, text: 'Recoge 6 cajas de melocotones en la huerta', dialog: [['Agricultora', 'Cajas llenas y sin golpear, que luego la calibradora lo nota todo. ¡A La Calandina con ellas!']] },
       { x: CALANDINA.scale.x, z: CALANDINA.scale.z, r: 13, timer: 170, text: 'Pasa por la báscula de La Calandina', dialog: [['Don Manolito', '24.860 kg de melocotón tardío. Registrado. Ahora al muelle de la nave principal, que las cámaras esperan.']] },
       { x: CALANDINA.dock.x, z: CALANDINA.dock.z, r: 11, text: 'Descarga en el muelle de la nave principal', dialog: [['Don Manolito', 'Perfecto. Y ahora lo fino: la línea de calibrado. Pulsa Acción/E cuando cada melocotón cruce la zona verde.']] },
@@ -4220,12 +4625,17 @@ addEventListener('keydown', e => {
     }
     return;
   }
-  if (manolitoChoiceOpen) { // menú de permiso de Don Manolito
+  if (manolitoChoiceOpen) { // diálogo principal de Don Manolito: permisos por actividad
     if (e.code === 'KeyM') toggleMute();
-    else if (e.code === 'Digit1' || e.code === 'Numpad1') chooseManolito(true);
-    else if (e.code === 'Digit2' || e.code === 'Numpad2') chooseManolito(false);
-    else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) setManolitoSel(manolitoSel === 0 ? 1 : 0);
-    else if (e.code === 'Enter' || e.code === 'Space') chooseManolito(manolitoSel === 0);
+    else if (e.code === 'Escape') { if (manolitoMode === 'ask') { manolitoMode = 'list'; manolitoAskKind = null; renderManolitoMenu(); } else closeManolitoMenu(); }
+    else if (/^(Digit|Numpad)[1-6]$/.test(e.code)) {
+      const n = Number(e.code.slice(-1)) - 1;
+      if (manolitoMode === 'list') selectPermit(n);
+      else if (n < 2) chooseManolito(n === 0);
+    }
+    else if (e.code === 'ArrowDown' || e.code === 'ArrowRight') manolitoMove(1);
+    else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') manolitoMove(-1);
+    else if (e.code === 'Enter' || e.code === 'Space') manolitoConfirm();
     return;
   }
   if (state.bigmap) { // con el mapa abierto solo se teletransporta o se cierra
@@ -4335,9 +4745,15 @@ function pollGamepad(dt) {
   padBtn.brake = btn(6) || btn(1); // gatillo izquierdo / B
   padBtn.jump = btn(1);
   if (!state.playing) return;
+  if (manolitoChoiceOpen) { // diálogo de permisos también con mando
+    if (edge('action', 0)) manolitoConfirm();
+    if (edge('pad-down', 13) || edge('pad-right', 15)) manolitoMove(1);
+    if (edge('pad-up', 12) || edge('pad-left', 14)) manolitoMove(-1);
+    if (edge('pad-back', 1)) { if (manolitoMode === 'ask') { manolitoMode = 'list'; manolitoAskKind = null; renderManolitoMenu(); } else closeManolitoMenu(); }
+    return;
+  }
   if (edge('action', 0)) {
     if (introActive() && intro.phase === 'choice') chooseIntro(intro.sel === 0);
-    else if (manolitoChoiceOpen) chooseManolito(manolitoSel === 0);
     else interact();
   }
   if (edge('punch', 2)) punch();
@@ -4460,7 +4876,8 @@ function renderProgress() {
     `<div class="row"><span>🎯 Petancas ganadas</span><span class="st">${state.petancaWins}</span></div>` +
     `<div class="row"><span>🏁 Carreras tranquilas</span><span class="st">${state.racesDone}</span></div>` +
     `<div class="row"><span>⛏️ Visitas al Museo Minero de Andorra</span><span class="st">${state.museumVisits}</span></div>` +
-    `<div class="row"><span>🎬 Cine del Centro Buñuel</span><span class="st">${state.cinemaSeen ? '✅ vista' : '·'}</span></div>`;
+    `<div class="row"><span>🎬 Cine del Centro Buñuel</span><span class="st">${state.cinemaSeen ? '✅ vista' : '·'}</span></div>` +
+    `<div class="row"><span>🔬 Cristales hechos con El Cristalero</span><span class="st">${state.crystalsMade}</span></div>`;
 }
 function renderDiary() {
   const el = $('diary-content'); if (!el) return;
@@ -4476,6 +4893,7 @@ function renderDiary() {
     row('📍', placesSeen < placesTotal ? `Lugares descubiertos paseando — acércate a los carteles del pueblo` : 'Todos los lugares descubiertos', `${placesSeen}/${placesTotal}`, placesSeen >= placesTotal) +
     row('🎬', state.cinemaSeen ? 'Escena surrealista vista en el Centro Buñuel' : 'Entra en el Centro Buñuel y siéntate a ver la escena', state.cinemaSeen ? '✅' : '·', state.cinemaSeen) +
     row('⛏️', state.museumVisits ? 'Museo Minero de Andorra visitado' : 'Haz la visita guiada del Museo Minero de Andorra', state.museumVisits ? '✅' : '·', !!state.museumVisits) +
+    row('🔬', state.crystalsMade ? `Cristales de laboratorio hechos: ${state.crystalsMade}` : 'Ayuda a El Cristalero en el laboratorio de La Calandina (permiso de Don Manolito)', state.crystalsMade ? '💎' : '·', !!state.crystalsMade) +
     row('🎣', `Peces pescados en el embalse${state.fishCaught ? '' : ' — prueba en la orilla o desde la barca'}`, state.fishCaught, state.fishCaught > 0) +
     row('🥁', `Redobles en la Plaza de España${state.drumPlays ? '' : ' — toca el tambor junto a la iglesia'}`, state.drumPlays, state.drumPlays > 0) +
     row('🎯', `Petancas ganadas en la Plaza de la Hoya`, state.petancaWins, state.petancaWins > 0) +
@@ -4633,7 +5051,7 @@ function completeStep() {
   if (step && step.dialog) showDialog(step.dialog);
   state.step++;
   if (state.step >= m.steps.length) {
-    if (state.mission === 9) state.calandinaPermit = false; // turno de misión terminado
+    if (state.mission === 9) clearPermits(); // turno de misión terminado
     state.money += m.reward;
     sfx.mission(); vibrate([25, 50, 25, 50, 60]);
     toast(`✅ Misión completada: ${m.title} · +${m.reward} €`, 4.5);
@@ -4700,10 +5118,10 @@ function updateMissions(dt) {
     if (dist2d(px, pz, p.x, p.z) < 3.4) { collectMissionPickup(i); return; }
   }
   // Misión 10 dentro de La Calandina: sin permiso de Don Manolito no avanza
-  const stepNeedsPermit = state.mission === 9 && [0, 2, 3, 4, 5].includes(state.step);
-  if (stepNeedsPermit && !state.calandinaPermit) {
+  const stepPermitKind = state.mission === 9 ? missionPermitKind(state.step) : null;
+  if (stepPermitKind && !hasPermit(stepPermitKind)) {
     if (inCalandina(px, pz, 4) && dist2d(px, pz, step.x, step.z) < step.r + 6)
-      denyCalandinaActivity('seguir con el turno de la misión');
+      denyCalandinaActivity('seguir con el turno de la misión', null, stepPermitKind);
     return;
   }
   if (!step.pickup && !step.calibrate && dist2d(px, pz, step.x, step.z) < step.r) completeStep();
@@ -4773,7 +5191,7 @@ function buyKebab(kebab) {
 function calibratePress() {
   const step = currentStep();
   if (!step || !step.calibrate || state.calibCd > 0) return;
-  if (!state.calandinaPermit) { denyCalandinaActivity('calibrar melocotones'); return; }
+  if (!hasPermit('calibrate')) { denyCalandinaActivity('calibrar melocotones', null, 'calibrate'); return; }
   state.calibCd = 0.55;
   const phase = (performance.now() / 1500) % 1;
   if (phase > 0.34 && phase < 0.76) {
@@ -4795,14 +5213,22 @@ function contextAction() {
   const px = playerState.x, pz = playerState.z, step = currentStep();
   // 0 · Don Manolito y la TORBA mandan en La Calandina
   if (dist2d(px, pz, CALANDINA.manolito.x, CALANDINA.manolito.z) < 7.5) // prompt ya desde el spawnpoint de la puerta
-    return { x: CALANDINA.manolito.x, z: CALANDINA.manolito.z, label: state.calandinaPermit ? 'Hablar con Don Manolito 👓 (permiso vigente)' : 'Pedir permiso a Don Manolito 👓, encargado supremo', run: askManolito };
+    return { x: CALANDINA.manolito.x, z: CALANDINA.manolito.z, label: 'Hablar con Don Manolito 👓 · pedir permisos, encargado supremo', run: askManolito };
   if (dist2d(px, pz, CALANDINA.torba.ix, CALANDINA.torba.iz) < 5.5)
-    return { x: CALANDINA.torba.ix, z: CALANDINA.torba.iz, label: state.calandinaPermit ? 'Echar una caja de melocotones a la TORBA 🍑' : 'La TORBA 🍑 (no se toca sin permiso de Don Manolito)', run: useTorba };
+    return { x: CALANDINA.torba.ix, z: CALANDINA.torba.iz, label: hasPermit('torba') ? 'Echar una caja de melocotones a la TORBA 🍑' : 'La TORBA 🍑 (🔒 pide permiso a Don Manolito)', run: useTorba };
+  if (cristalero && dist2d(px, pz, cristalero.x, cristalero.z) < 6.2)
+    return { x: cristalero.x, z: cristalero.z,
+      label: labMixStage ? '🧪 Seguir mezclando con El Cristalero (en el burbujeo fuerte)'
+        : hasPermit('lab') ? 'Ayudar a El Cristalero a hacer un cristal 🔬'
+        : 'Laboratorio 🔬 (🔒 pide permiso a Don Manolito para trabajar)',
+      run: () => (hasPermit('lab') || labMixStage) ? helpCrystal() : denyCalandinaActivity('trabajar en el laboratorio', '¡El laboratorio no se toca sin permiso!', 'lab') };
+  if (donSindrome && dist2d(px, pz, donSindrome.x, donSindrome.z) < 4.4)
+    return { x: donSindrome.x, z: donSindrome.z, label: 'Escuchar la pregunta de Don Síndrome 🤔', run: talkSindrome };
   // 1 · Misión y trabajo
   if (step && step.calibrate && dist2d(px, pz, CALANDINA.line.x, CALANDINA.line.z) < 11)
-    return state.calandinaPermit
+    return hasPermit('calibrate')
       ? { label: `Calibrar melocotón en la zona verde (${state.collected}/${step.calibrate})`, run: calibratePress }
-      : { label: 'Calibrar melocotones (antes, permiso de Don Manolito 👓)', run: () => denyCalandinaActivity('calibrar melocotones') };
+      : { label: 'Calibrar melocotones (🔒 pide permiso a Don Manolito 👓)', run: () => denyCalandinaActivity('calibrar melocotones', null, 'calibrate') };
   {
     let bi = -1, bs = 1e9;
     for (let i = 0; i < activePickups.length; i++) {
@@ -4821,8 +5247,8 @@ function contextAction() {
   }
   if (!step && dist2d(px, pz, CALANDINA.office.x, CALANDINA.office.z + 12) < 13)
     return { label: state.job ? 'Turno en marcha: sigue el marcador'
-      : state.calandinaPermit ? 'Hablar con el encargado · turno en La Calandina (+60 €)'
-      : 'Turno en La Calandina (antes, permiso de Don Manolito 👓)', run: startCalandinaJob };
+      : hasPermit('job') ? 'Hablar con el encargado · turno en La Calandina (+60 €)'
+      : 'Turno en La Calandina (🔒 pide permiso a Don Manolito 👓)', run: startCalandinaJob };
   // 1b · Kebab de Alcañiz: en el mostrador se compra con el mismo botón
   for (const kebab of kebabs)
     if (dist2d(px, pz, kebab.counter.x, kebab.counter.z) < 4.4)
@@ -4872,7 +5298,7 @@ function contextAction() {
     return { x: 27.5, z: 31, label: 'Atracar la tienda (2 ★)', run: () => crimeInteract('shop') };
   let victim = null, vd = 1e9;
   for (const p of peds) {
-    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || p.isManolito || p.isBoss || !isBehindPed(p)) continue;
+    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || p.isManolito || p.isBoss || p.isCristalero || p.isSindrome || !isBehindPed(p)) continue;
     const d = dist2d(p.x, p.z, px, pz);
     if (d < 2.7 && facingScore(p.x, p.z) < vd) { vd = facingScore(p.x, p.z); victim = p; }
   }
@@ -4902,9 +5328,9 @@ function contextAction() {
   }
   if (talker) return {
     x: talker.x, z: talker.z,
-    label: talker.isManolito ? 'Hablar con Don Manolito 👓' : talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
+    label: talker.isCristalero ? 'Hablar con El Cristalero 🔬' : talker.isSindrome ? 'Escuchar a Don Síndrome 🤔' : talker.isManolito ? 'Hablar con Don Manolito 👓' : talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
     run: () => {
-      shout(talker, talker.isManolito ? '¡Respeto absoluto!' : talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? 'Lo que diga Don Manolito.' : talker.isWorker ? pick(['¡Ojo con la carretilla!', '¡Que viene Don Manolito!', 'La TORBA no para hoy.']) : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
+      shout(talker, talker.isCristalero ? '¡Cristales! 🔬' : talker.isSindrome ? '¿Eh? 🤔' : talker.isManolito ? '¡Respeto absoluto!' : talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? 'Lo que diga Don Manolito.' : talker.isWorker ? pick(['¡Ojo con la carretilla!', '¡Que viene Don Manolito!', 'La TORBA no para hoy.']) : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
       sfx.shout();
     },
   };
@@ -5022,9 +5448,9 @@ function punch() {
   }
   if (best && best.isManolito) { // a Don Manolito no se le pega: respeto absoluto
     sfx.whoosh();
-    state.calandinaPermit = false;
+    clearPermits();
     shout(best, '¡Respeto absoluto!', 2.6); sfx.shout();
-    toast('👓 Don Manolito esquiva el puñetazo y te retira el permiso: «¡Respeto absoluto! Sin permiso no hay trabajo.»', 4);
+    toast('👓 Don Manolito esquiva el puñetazo y te retira todos los permisos: «¡Respeto absoluto! Sin permiso no hay trabajo.»', 4);
     return;
   }
   if (best) {
@@ -5155,8 +5581,9 @@ function resetProgress() {
   state.mission = 0; state.step = 0; state.collected = 0; state.missionTimer = -1;
   state.job = null; state.jobCd = 0; state.calibCd = 0;
   state.eyes = new Set(); state.photos = new Set(); state.playTime = 0;
-  state.fishCaught = 0; state.drumPlays = 0; state.petancaWins = 0; state.racesDone = 0; state.museumVisits = 0; state.cinemaSeen = false;
+  state.fishCaught = 0; state.drumPlays = 0; state.petancaWins = 0; state.racesDone = 0; state.museumVisits = 0; state.cinemaSeen = false; state.crystalsMade = 0;
   if (typeof syncEyes === 'function') syncEyes();
+  if (typeof syncLabCrystals === 'function') syncLabCrystals();
   state.dialogQueue = []; state.dialogT = 0; state.lastDialog = null; state.dialogForce = false; state.missionBoxOpen = false;
   $('dialog').classList.add('hidden'); $('choice').classList.add('hidden');
   $('death-screen').classList.add('hidden'); $('fade').style.opacity = 0;
@@ -5613,7 +6040,7 @@ function updatePeds(dt, t) {
       }
     }
     let sp = 0;
-    if (state.playing && !state.inCar && !p.isGuard && !p.isKid && !p.stationary && p.scared <= 0 && dPlayer < 3.6) {
+    if (state.playing && !state.inCar && !p.isGuard && !p.isKid && !p.isSindrome && !p.stationary && p.scared <= 0 && dPlayer < 3.6) {
       p.greetCd = Math.max(0, (p.greetCd || 0) - dt);
       if (p.greetCd <= 0) { shout(p, pick(['¡Hola!', 'Buenas.', '¡Aúpa!', 'Qué buen día, ¿eh?']), 1.5); p.greetCd = rand(22, 40); }
     }
@@ -5631,8 +6058,10 @@ function updatePeds(dt, t) {
         ? Math.atan2(px - p.x, pz - p.z) : (p.homeHeading ?? p.kebab?.rot ?? p.heading);
       p.heading = angLerp(p.heading, targetHeading, dt * 4);
       if (state.playing && !state.inCar && dPlayer < (p.isManolito ? 9.5 : 6.5) && p.greetCd <= 0 && p.scared <= 0) {
-        shout(p, p.isManolito
-          ? (state.calandinaPermit ? '¡A trabajar, con respeto!' : '¡Alto! ¿Permiso?')
+        shout(p, p.isCristalero
+          ? pick(['¡Mira este cristal! 💎', 'Burbujea, burbujea… 🧪', '¡Gafas de seguridad, siempre!'])
+          : p.isManolito
+          ? (anyPermit() ? '¡A trabajar, con respeto!' : '¡Alto! ¿Permiso?')
           : p.isBarman
           ? pick(['¡Buenas! ¿Un café? ☕', 'El bocadillo de hoy, de melocotón y jamón.', 'Pasa, pasa, que hay tertulia.'])
           : pick(['¡Pasa, amigo!', '¡Kebab, dürüm, falafel!', '¡Recién cortado del rollo!']), 2);
@@ -6122,6 +6551,11 @@ function drawMinimap() {
     mm.beginPath(); mm.arc(tx2, ty2, 7, 0, Math.PI * 2); mm.fill(); mm.stroke();
     mm.font = 'bold 8px Arial'; mm.textAlign = 'center'; mm.fillStyle = '#fff';
     mm.fillText('TORBA', tx2, ty2 + 3);
+    const [lbx, lby] = toMap(CALANDINA.lab.x, CALANDINA.lab.z);
+    mm.fillStyle = '#274156'; mm.strokeStyle = '#7dd3fc'; mm.lineWidth = 1.6;
+    mm.beginPath(); mm.arc(lbx, lby, 6, 0, Math.PI * 2); mm.fill(); mm.stroke();
+    mm.font = 'bold 9px Arial'; mm.textAlign = 'center'; mm.fillStyle = '#bfe3ff';
+    mm.fillText('🔬', lbx, lby + 3);
     const [mx3, my3] = toMap(CALANDINA.manolito.x, CALANDINA.manolito.z);
     mm.fillStyle = '#ffd166'; mm.strokeStyle = '#14532d'; mm.lineWidth = 1.6;
     mm.beginPath(); mm.arc(mx3, my3, 6, 0, Math.PI * 2); mm.fill(); mm.stroke();
@@ -6174,8 +6608,8 @@ function drawMinimap() {
     mm.beginPath(); mm.moveTo(ax, ay); mm.lineTo(bx, by); mm.stroke();
   }
   const step = currentStep();
-  const needsPermit = !state.calandinaPermit && inCalandina(px, pz, 30) &&
-    (state.job || (state.mission === 9 && [0, 2, 3, 4, 5].includes(state.step)));
+  const needsPermit = inCalandina(px, pz, 30) &&
+    ((state.job && !hasPermit('job')) || (state.mission === 9 && missionPermitKind(state.step) && !hasPermit(missionPermitKind(state.step))));
   const markerAt = needsPermit ? [CALANDINA.manolito.x, CALANDINA.manolito.z]
     : step ? [step.x, step.z] : state.job
     ? (state.job.stage === 0 ? [CALANDINA.pallet.x, CALANDINA.pallet.z] : [CALANDINA.load.x, CALANDINA.load.z]) : null;
@@ -6265,6 +6699,7 @@ const MAP_LABELS = [
   { x: -330, z: 250, text: 'OLIVARES', name: 'Olivares', ax: -330, az: 250, heading: Math.PI / 2 },
   { x: CALANDINA.cx, z: CALANDINA.cz, text: '🍑 LA CALANDINA', name: 'La Calandina', ax: 330, az: 365, heading: -Math.PI / 2, color: '#14532d' },
   { x: CALANDINA.torba.x, z: 414, text: 'TORBA', name: 'La TORBA · La Calandina', ax: 226, az: 390, heading: Math.PI, color: '#7a1f2b' },
+  { x: CALANDINA.lab.x, z: 338, text: 'LABORATORIO 🔬', name: 'Laboratorio · El Cristalero', ax: 190, az: 366, heading: -Math.PI / 2, color: '#274156' },
   { x: ALCANIZ.cx, z: ALCANIZ.cz - 24, text: 'ALCAÑIZ 🥙', name: 'Alcañiz · plaza de los 3 kebabs', ax: 800, az: 10, heading: Math.PI, color: '#7a1f2b' },
   { x: -380, z: 130, text: 'N-211', name: 'N-211', ax: -380, az: 108, heading: Math.PI / 2 },
   { x: 430, z: 140, text: 'N-420', name: 'N-420 · a Alcañiz', ax: 430, az: 112, heading: 1.46 },
@@ -6630,7 +7065,7 @@ function startGame(continueSave) {
       state.playTime = s.playTime || 0;
       state.fishCaught = s.fishCaught || 0; state.drumPlays = s.drumPlays || 0;
       state.petancaWins = s.petancaWins || 0; state.racesDone = s.racesDone || 0;
-      state.museumVisits = s.museumVisits || 0; state.cinemaSeen = !!s.cinemaSeen; // guardados antiguos: a cero
+      state.museumVisits = s.museumVisits || 0; state.cinemaSeen = !!s.cinemaSeen; state.crystalsMade = s.crystalsMade || 0; // guardados antiguos: a cero
       state.health = clamp(s.health ?? 100, 5, 100);
       state.wanted = clamp(s.wanted || 0, 0, 5); state.loot = s.loot || 0;
       state.pin = (s.pin && isFinite(s.pin.x) && isFinite(s.pin.z)) ? s.pin : null;
@@ -6668,7 +7103,7 @@ function startGame(continueSave) {
   if ('ontouchstart' in window) $('touch').classList.remove('hidden');
   if (!state.mohamedDone) { startIntro(continueSave); return; } // primero, Mohamed
   const m = MISSIONS[state.mission];
-  syncEyes();
+  syncEyes(); syncLabCrystals();
   if (m) { if (!continueSave || state.step === 0) showDialog(m.intro); beginStep(); objectiveToast('📜 ' + m.title + ' · mundo libre, sin prisas · pulsa 📜 o J'); }
   else { marker.visible = false; toast('Buñuel City libre 🥁 Busca ojos 👁, pesca, tambor, fotos…', 4); }
   updateHUD(); updatePinHUD();
@@ -6770,6 +7205,11 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   CALANDINA, forklifts, beltPeaches, torbaPeaches, updateCalandina, startCalandinaJob, calibratePress,
   get manolito() { return manolito; }, get calandinaBoss() { return calandinaBoss; },
   askManolito, chooseManolito, denyCalandinaActivity, useTorba,
+  PERMIT_ACTIVITIES, hasPermit, anyPermit, clearPermits, missionPermitKind, selectPermit, manolitoConfirm, manolitoMove, closeManolitoMenu, renderManolitoMenu,
+  get manolitoMode() { return manolitoMode; }, get manolitoSel() { return manolitoSel; },
+  get cristalero() { return cristalero; }, get donSindrome() { return donSindrome; }, get labInterior() { return labInterior; },
+  talkCristalero, helpCrystal, talkSindrome, updateLab, syncLabCrystals, CRISTALERO_LINES, SINDROME_QUESTIONS, SINDROME_SPOTS,
+  get labMixStage() { return labMixStage; }, get labCd() { return labCd; }, setLabCd: v => { labCd = v; },
   get manolitoChoiceOpen() { return manolitoChoiceOpen; }, get torbaAnimT() { return torbaAnimT; },
   contextAction, interact, collectMissionPickup, currentStep, startMission, completeStep, updateMissions,
   minimapDelta, drawMinimap, drawBigmap, setCamYaw: v => { camYaw = v; }, get camYaw() { return camYaw; },

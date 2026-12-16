@@ -271,21 +271,42 @@ al entrar y con su cartel de punto de interés.
 
 Frente a la puerta del complejo, junto a la báscula —lo primero que ves al llegar o teletransportarte—, está **Don Manolito**,
 el **encargado supremo**: gafas grandes redondas, dientes de ratón (dos
-paletas), corbata, chaleco y portapapeles. Exige **respeto absoluto**: para
-hacer cosas en La Calandina (la misión 10, los turnos repetibles, calibrar,
-cargar o usar la TORBA) primero hay que **pedirle permiso** con el botón de
-Acción/E y elegir la opción educada —«Don Manolito, ¿me da permiso, por
-favor?»—. Si vas de sobrado («Eh, Manolito, voy a lo mío»), te deniega el
-permiso con una bronca cómica y toca volver a pedirlo como es debido. El
-permiso dura **una visita**: caduca al salir del complejo o al completar el
-turno. El encargado de la oficina ya no decide nada: «Lo que diga Don
-Manolito».
+paletas), corbata, chaleco y portapapeles. Exige **respeto absoluto** y cada
+cosa de La Calandina tiene **su propio permiso**. Al hablar con él se abre su
+**diálogo principal** con la lista de actividades y su estado (🔒 sin permiso
+/ ✅ con permiso): 🔬 trabajar en el laboratorio, 🍑 usar la TORBA, 🍑 calibrar
+melocotones, 🏭 turno de palets / misión y 🚚 cargar camión y muelle. Eliges
+una y la pides con la opción educada —«Don Manolito, ¿me da permiso, por
+favor?»— y esa acción queda desbloqueada; si vas de sobrado («Eh, Manolito,
+voy a lo mío»), te lo deniega con una bronca cómica. Si intentas algo sin su
+permiso, salta el banner **«Primero debes pedir permiso a Don Manolito»** y el
+marcador te lleva hasta él. Los permisos duran **una visita**: caducan al salir
+del complejo (el del turno, también al completarlo). El encargado de la
+oficina ya no decide nada: «Lo que diga Don Manolito».
+
+#### El Cristalero, su laboratorio y Don Síndrome 🔬🤔
+
+En el extremo oeste del complejo está el **laboratorio**: sala visitable con
+mesas de trabajo, vasos de precipitados y matraces con líquidos de colores
+burbujeando, probetas, mechero, pizarra de cristalización, estanterías de
+frascos y vitrinas de **cristales minerales** brillantes. Dentro, **El
+Cristalero** —bata blanca, gafas de seguridad y guantes azules— mezcla química
+de laboratorio escolar sin parar. Hablar con él es libre; para **ayudarle a
+hacer un cristal** (mezclar en el burbujeo fuerte, con el botón de Acción)
+hace falta el permiso de laboratorio de Don Manolito. Cada cristal que formas
+va a tu vitrina del laboratorio y da recompensa, con descanso entre cristales.
+
+Y dando vueltas por el complejo está **Don Síndrome**, un chaval joven con
+gorra y sudadera que pregunta tonterías de filósofo de pueblo («¿El melocotón
+tiene hueso o el hueso tiene melocotón?», «¿La TORBA es una tolva con complejo
+de grandeza?»…). A veces te sigue unos metros preguntando y luego se va a lo
+suyo. Escúchale con el botón de Acción.
 
 Y junto a la línea se alza la **TORBA**, la tolva enorme del complejo, con
 su rótulo gigante, boca ancha llena de melocotones, patas metálicas y
 canaleta hacia la cinta. Con permiso, pulsa Acción/E junto a ella para
 echar una caja y ver los melocotones caer rodando (+8 € de propina, con
-descanso entre cajas). Sin permiso, Manolito grita desde lejos: «¡La TORBA
+descanso entre cajas). Sin su permiso, salta el banner y Manolito grita desde lejos: «¡La TORBA
 no se toca sin permiso!». La TORBA sale en el minimapa, tiene etiqueta
 propia en el mapa completo y cartel de punto de interés.
 
