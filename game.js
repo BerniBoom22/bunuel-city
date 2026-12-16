@@ -33,6 +33,7 @@ const state = {
   heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
   mohamedDone: false, // escena inicial del cigarro ya superada
   job: null, jobCd: 0, calibCd: 0, // turno repetible en La Calandina y minijuego de calibrado
+  calandinaPermit: false, // permiso de Don Manolito: dura una visita a La Calandina
   missionBoxOpen: false, lastDialog: null, dialogForce: false, // objetivo/diálogo ocultos por defecto; 📜/J los despliega
   eyes: new Set(), photos: new Set(), playTime: 0, // coleccionables y progreso
   radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0, museumVisits: 0, cinemaSeen: false,
@@ -472,7 +473,8 @@ const POIS = [
   { x: -392, z: -288, r: 80, name: 'Desierto de Calanda', desc: 'Pinar y convento carmelita al noroeste del término: silencio, pinos y romero a un paseo del pueblo.' },
   { x: -150, z: 168, r: 44, name: 'Almazara · Aceite del Bajo Aragón', desc: 'El aceite de oliva virgen extra del Bajo Aragón tiene denominación de origen: empeltre y arbequina de los olivares que rodean Calanda, molidos en la almazara.' },
   { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
-  { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas y la línea de calibrado donde el melocotón tardío de Calanda se clasifica por calibre antes de salir en camión a media Europa.' },
+  { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas, la línea de calibrado y la enorme TORBA. Manda Don Manolito, encargado supremo: para trabajar aquí hay que pedirle permiso con respeto.' },
+  { x: 226, z: 380, r: 36, name: 'La TORBA', desc: 'La tolva enorme de La Calandina, con su rótulo gigante: recibe las cajas de melocotones y los deja caer rodando hacia la línea de calibrado. No se toca sin permiso de Don Manolito.' },
   { x: 96, z: 48, r: 34, name: 'Tu casa 🏠', desc: 'Tu casa en la calle Virgen del Campo de Calanda: entra, duerme para guardar partida y deja el coche en el garaje, que queda guardado entre sesiones.' },
   { x: -330, z: -620, r: 88, name: 'Andorra (Teruel) ⛏️', desc: 'Pueblo minero del Bajo Aragón, de la Ruta del Tambor y el Bombo: iglesia de la Natividad, Museo Minero MWINAS y la memoria del carbón. Y no, no es el país de los Pirineos.' },
   { x: -330, z: -666, r: 40, name: 'Iglesia de la Natividad', desc: 'Iglesia parroquial de Andorra, dedicada a la Natividad de Nuestra Señora, presidiendo la plaza con su torre.' },
@@ -485,7 +487,7 @@ const POIS = [
 const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424,
   gate: { x: 338, z: 365 }, scale: { x: 326, z: 365 }, office: { x: 316, z: 344 },
   dock: { x: 222, z: 365 }, line: { x: 258, z: 392 }, load: { x: 305, z: 376 },
-  pallet: { x: 192, z: 374 } };
+  pallet: { x: 192, z: 374 }, manolito: { x: 240, z: 397 }, torba: { x: 226, z: 380, ix: 226, iz: 389 } };
 const inCalandina = (x, z, m = 0) => x > CALANDINA.minX - m && x < CALANDINA.maxX + m && z > CALANDINA.minZ - m && z < CALANDINA.maxZ + m;
 // Alcañiz: pueblo vecino pequeño al noreste, famoso aquí por sus 3 kebabs
 const ALCANIZ = { cx: 800, cz: -10, plaza: { x: 800, z: -6 } };
@@ -2072,7 +2074,8 @@ for (let i = 0; i < 8; i++) scene.add(box(1.3, 0.9, 1.3, mat(0x5a6e3a), -164 + (
 // Naves enormes, muelles, báscula, cámaras, línea de calibrado, carretillas,
 // camiones frigoríficos y trabajadores con chaleco. Al sureste, junto a la
 // A-226, sin tapar ningún lugar clave del pueblo.
-const forklifts = [], beltPeaches = [];
+const forklifts = [], beltPeaches = [], torbaPeaches = [];
+let manolito = null, calandinaBoss = null; // Don Manolito manda; el encargado le rinde cuentas
 let calandinaTruck = null, calibZoneMat = null;
 const CALANDINA_SPOTS = [[222, 364], [258, 394], [305, 376], [316, 352], [205, 372], [326, 356], [228, 402], [286, 402]];
 function industrialShed(cx, cz, w, d, h, label, sub, wallColor = 0xdfe5e8) {
@@ -2204,9 +2207,71 @@ function makeTruck(label = 'LA CALANDINA') {
     }
     for (const sx of [-21, -7, 7, 21]) for (const sz of [-1.1, 1.1])
       scene.add(box(0.35, 1.5, 0.35, MAT.metal, 258 + sx, 0.75, 380 + sz, false));
-    // Tolva de recepción y calibradora con arcos y luces
-    const tolva = cyl(1.4, 3.4, 3.6, mat(0xf2a007, 0.55), 232, 3.6, 380, 4);
-    tolva.rotation.y = Math.PI / 4; scene.add(tolva); addCollider(232, 380, 3.2, 3.2);
+    // LA TORBA: tolva ENORME de recepción, con rótulo gigante. Boca ancha
+    // sobre patas metálicas, melocotones dentro y canaleta hacia la cinta.
+    {
+      const TX = CALANDINA.torba.x, TZ = CALANDINA.torba.z;
+      const steel = new THREE.MeshStandardMaterial({ color: 0xd9820f, roughness: 0.45, metalness: 0.55, map: TEX.sheet });
+      const darkSteel = mat(0x3a3f46, 0.5);
+      // Cuerpo troncocónico gigante (boca de 12 m a 11,6 m de altura)
+      const body = cyl(6.2, 1.7, 7.4, steel, TX, 7.9, TZ, 24); scene.add(body);
+      const belly = cyl(1.7, 0.85, 2.2, darkSteel, TX, 3.1, TZ, 18); scene.add(belly);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.38, 10, 36), mat(0x2a5d34, 0.5));
+      rim.rotation.x = Math.PI / 2; rim.position.set(TX, 11.65, TZ); rim.castShadow = true; scene.add(rim);
+      const inner = cyl(5.7, 5.7, 0.35, mat(0x4a2c14, 0.95), TX, 11.25, TZ, 24); scene.add(inner);
+      // Franjas de seguridad y remaches del cuerpo
+      for (const [ry, rr] of [[5.2, 3.15], [8.6, 5.05], [10.9, 5.95]]) {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.17, 8, 32), mat(0xf2c230, 0.55));
+        band.rotation.x = Math.PI / 2; band.position.set(TX, ry, TZ); band.castShadow = true; scene.add(band);
+      }
+      // Melocotones asomando por la boca
+      for (let i = 0; i < 26; i++) {
+        const a = srand() * Math.PI * 2, rr = Math.sqrt(srand()) * 4.7;
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10),
+          mat([0xf59b4c, 0xf7b267, 0xe86a4c, 0xf2c14e][i % 4], 0.55));
+        p.position.set(TX + Math.sin(a) * rr, 11.55 + srand() * 0.35, TZ + Math.cos(a) * rr);
+        p.castShadow = true; scene.add(p);
+      }
+      // Patas metálicas con arriostramientos
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const leg = cyl(0.34, 0.42, 6.4, darkSteel, TX + sx * 4.4, 3.2, TZ + sz * 4.4, 10);
+        leg.rotation.z = sx * 0.16; leg.rotation.x = -sz * 0.16; scene.add(leg);
+        scene.add(box(1.5, 0.4, 1.5, MAT.stoneDark, TX + sx * 4.9, 0.2, TZ + sz * 4.9, false));
+      }
+      for (const sz of [-4.4, 4.4]) {
+        const brace = box(9.2, 0.28, 0.28, darkSteel, TX, 2.6, TZ + sz, false);
+        brace.rotation.z = 0.32; scene.add(brace);
+        const brace2 = box(9.2, 0.28, 0.28, darkSteel, TX, 2.6, TZ + sz, false);
+        brace2.rotation.z = -0.32; scene.add(brace2);
+      }
+      // Rótulo gigante TORBA mirando al sur, con soportes
+      const torbaSign = sign('TORBA', 13, 3.6,
+        { bg: '#7a1f2b', fg: '#ffd166', border: '#ffd166', font: 'bold 190px Arial,sans-serif', w: 1024, h: 290 });
+      torbaSign.position.set(TX, 8.9, TZ + 6.35); scene.add(torbaSign);
+      const torbaSign2 = torbaSign.clone(); torbaSign2.position.z = TZ - 6.35; torbaSign2.rotation.y = Math.PI; scene.add(torbaSign2);
+      for (const sx of [-4.6, 4.6]) scene.add(cyl(0.14, 0.14, 4.6, darkSteel, TX + sx, 6.2, TZ + 6.1, 8));
+      const sub = sign('TOLVA DE RECEPCIÓN · NO TOCAR SIN PERMISO', 11, 1.5,
+        { bg: '#14532d', fg: '#ffffff', border: '#e9c46a', font: 'bold 62px Arial,sans-serif', w: 1400, h: 190 });
+      sub.position.set(TX, 6.35, TZ + 5.15); scene.add(sub);
+      // Canaleta inclinada de la TORBA a la cinta de calibrado
+      const chute = box(13.5, 0.45, 2.5, steel, TX + 6.2, 2.5, TZ, false);
+      chute.rotation.z = -0.16; scene.add(chute);
+      for (const sz of [-1.25, 1.25]) { const rail = box(13.5, 0.75, 0.22, darkSteel, TX + 6.2, 2.85, TZ + sz, false); rail.rotation.z = -0.16; scene.add(rail); }
+      scene.add(box(0.35, 2.1, 0.35, darkSteel, TX + 11.5, 1.05, TZ - 1, false));
+      scene.add(box(0.35, 2.1, 0.35, darkSteel, TX + 11.5, 1.05, TZ + 1, false));
+      // Escalera de inspección con plataforma (visual)
+      for (let i = 0; i < 9; i++)
+        scene.add(box(1.7, 0.16, 0.55, darkSteel, TX - 6.8, 0.7 + i * 0.82, TZ + 4.6 - i * 0.42, false));
+      scene.add(box(2.4, 0.25, 2.4, darkSteel, TX - 6.8, 8.05, TZ + 0.6, false));
+      // Melocotones que caen rodando al usarla (ocultos hasta la animación)
+      for (let i = 0; i < 14; i++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10),
+          mat([0xf59b4c, 0xf7b267, 0xe86a4c, 0xf2c14e][i % 4], 0.55));
+        p.castShadow = true; p.visible = false; scene.add(p);
+        torbaPeaches.push(p);
+      }
+      addCollider(TX, TZ, 5.9, 5.9);
+    }
     scene.add(box(9, 4.6, 5.4, mat(0x2a7f62, 0.5), 282, 2.3, 380)); addCollider(282, 380, 4.8, 3);
     const cs = sign('CALIBRADORA', 8, 1.7, { bg: '#0e3d21', fg: '#ffd166', border: '#ffd166', font: 'bold 76px Arial,sans-serif' });
     cs.position.set(282, 5.6, 382.85); scene.add(cs);
@@ -2370,9 +2435,73 @@ function makeTruck(label = 'LA CALANDINA') {
     const nameSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
     nameSpr.scale.set(3.1, 0.65, 1); nameSpr.position.y = 2.42;
     boss.group.add(nameSpr);
-    peds.push({ ...boss, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false, isWorker: true, isBoss: true,
+    calandinaBoss = { ...boss, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false, isWorker: true, isBoss: true,
       x: CALANDINA.office.x, z: CALANDINA.office.z + 10, tx: CALANDINA.office.x, tz: CALANDINA.office.z + 10,
-      heading: Math.PI, speed: 1.4, wait: 2, scared: 0, fallen: 0 });
+      heading: Math.PI, speed: 1.4, wait: 2, scared: 0, fallen: 0 };
+    peds.push(calandinaBoss);
+  }
+  // DON MANOLITO, encargado supremo de La Calandina: gafas grandes redondas,
+  // dientes de ratón (dos paletas), corbata, chaleco y portapapeles. Manda
+  // él: sin su permiso no se trabaja en el complejo. Comedia con respeto.
+  {
+    const mp = makePerson({ skin: 0xe8b48c, shirt: 0xf2f0e6, pants: 0x33415c, hair: 0x5a4a3a });
+    // Chaleco verde de encargado + banda reflectante
+    mp.hips.add(roundedBox(0.66, 0.72, 0.5, mat(0x14532d, 0.85), 0, 0.38, -0.02, 0.16));
+    mp.hips.add(box(0.68, 0.13, 0.52, mat(0xd7e021, 0.6), 0, 0.18, -0.02, false));
+    // Corbata roja bien puesta
+    mp.hips.add(blob(0.085, mat(0xb23a48, 0.7), 0, 0.74, 0.27, 1, 1.2, 0.6));
+    const tie = roundedBox(0.15, 0.52, 0.06, mat(0xb23a48, 0.7), 0, 0.42, 0.28, 0.03);
+    tie.rotation.x = 0.06; mp.hips.add(tie);
+    // Gafas grandes redondas: aros, puente y patillas
+    const glassesMat = mat(0x1c2438, 0.35);
+    for (const sd of [-1, 1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.02, 8, 22), glassesMat);
+      ring.position.set(sd * 0.105, 0.27, 0.265); ring.castShadow = true; mp.headG.add(ring);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.105, 20),
+        new THREE.MeshStandardMaterial({ color: 0xbfe0ee, transparent: true, opacity: 0.28, roughness: 0.15 }));
+      lens.position.set(sd * 0.105, 0.27, 0.26); mp.headG.add(lens);
+      const temple = box(0.035, 0.035, 0.3, glassesMat, sd * 0.24, 0.31, 0.1, false);
+      temple.rotation.y = sd * 0.18; mp.headG.add(temple);
+    }
+    mp.headG.add(box(0.09, 0.035, 0.035, glassesMat, 0, 0.3, 0.27, false)); // puente
+    // Dientes de ratón: dos paletas delanteras prominentes
+    for (const sd of [-1, 1]) {
+      const tooth = roundedBox(0.082, 0.17, 0.04, mat(0xffffff, 0.35), sd * 0.047, -0.005, 0.255, 0.018);
+      tooth.rotation.x = 0.1; mp.headG.add(tooth);
+    }
+    // Portapapeles bajo el brazo izquierdo, como buen encargado supremo
+    const clip = roundedBox(0.44, 0.58, 0.06, mat(0x8a6a44, 0.8), 0, -0.66, 0.2, 0.03);
+    clip.rotation.x = -0.35; mp.armL.add(clip);
+    const paper = box(0.36, 0.48, 0.02, mat(0xffffff, 0.9), 0, -0.64, 0.24, false);
+    paper.rotation.x = -0.35; mp.armL.add(paper);
+    mp.group.position.set(CALANDINA.manolito.x, 0.2, CALANDINA.manolito.z);
+    scene.add(mp.group);
+    const bubble = makeBubble(); mp.group.add(bubble);
+    { // nombre y cargo sobre la cabeza
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = 'rgba(10,14,28,.78)'; g.beginPath(); g.roundRect(36, 8, 440, 112, 34); g.fill();
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#ffd166'; g.font = 'bold 52px Arial,sans-serif';
+      g.fillText('Manolito', 256, 42);
+      g.fillStyle = '#ffffff'; g.font = 'bold 34px Arial,sans-serif';
+      g.fillText('ENCARGADO SUPREMO', 256, 92);
+      const nameSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+      nameSpr.scale.set(3.5, 0.88, 1); nameSpr.position.y = 2.62;
+      mp.group.add(nameSpr);
+    }
+    manolito = { ...mp, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+      isWorker: true, isManolito: true, stationary: true, homeHeading: 0, greetCd: 0,
+      x: CALANDINA.manolito.x, z: CALANDINA.manolito.z,
+      tx: CALANDINA.manolito.x, tz: CALANDINA.manolito.z,
+      heading: 0, speed: 0, wait: 999, scared: 0, fallen: 0 };
+    peds.push(manolito);
+    // Cartel junto a su puesto, que quede claro quién manda
+    const post = sign(['ENCARGADO SUPREMO', 'Pida permiso antes de trabajar'], 6.4, 2.2,
+      { bg: '#14532d', fg: '#ffffff', border: '#ffd166', font: 'bold 68px Arial,sans-serif', w: 1024, h: 350 });
+    post.position.set(CALANDINA.manolito.x + 3.6, 2.5, CALANDINA.manolito.z + 0.6);
+    scene.add(post);
+    scene.add(cyl(0.09, 0.09, 2.6, MAT.metal, CALANDINA.manolito.x + 3.6, 1.3, CALANDINA.manolito.z + 0.6, 8));
   }
 }
 // Vida de los kebabs: el rollo gira, la resistencia brilla y el tejado se
@@ -2442,8 +2571,38 @@ function updateCalandina(dt, t) {
   }
   state.calibCd = Math.max(0, state.calibCd - dt);
   state.jobCd = Math.max(0, state.jobCd - dt);
+  torbaCd = Math.max(0, torbaCd - dt);
+  permitWarnCd = Math.max(0, permitWarnCd - dt);
+  // El permiso de Don Manolito dura una visita: al salir del complejo caduca
+  if (state.playing && state.calandinaPermit && !manolitoChoiceOpen) {
+    const px0 = state.inCar ? state.inCar.x : playerState.x;
+    const pz0 = state.inCar ? state.inCar.z : playerState.z;
+    if (!inCalandina(px0, pz0, 8)) {
+      state.calandinaPermit = false;
+      toast('🏭 Has salido de La Calandina: el permiso de Don Manolito ha caducado. Al volver, a pedirlo con respeto.', 3.6);
+    }
+  }
+  // Melocotones cayendo rodando por la TORBA hacia la cinta
+  if (torbaAnimT > 0) {
+    torbaAnimT -= dt;
+    const prog = clamp(1 - torbaAnimT / 2.3, 0, 1);
+    torbaPeaches.forEach((p, i) => {
+      const u = clamp(prog * 1.35 - i * 0.035, 0, 1);
+      p.visible = u > 0 && torbaAnimT > 0;
+      p.position.set(
+        CALANDINA.torba.x + u * 15,
+        10.6 - u * 8.1 + Math.sin(u * Math.PI) * 0.7,
+        CALANDINA.torba.z + Math.sin(i * 2.4) * (1 - u) * 2.4);
+      p.rotation.z -= dt * 7;
+    });
+    if (torbaAnimT <= 0) torbaPeaches.forEach(p => { p.visible = false; });
+  }
   // Turno repetible: palet del almacén al muelle de expediciones
-  if (state.job && state.playing && !introActive()) {
+  // Sin permiso de Don Manolito el turno no avanza dentro del complejo.
+  if (state.job && state.playing && !introActive() && !state.calandinaPermit &&
+      inCalandina(state.inCar ? state.inCar.x : playerState.x, state.inCar ? state.inCar.z : playerState.z)) {
+    denyCalandinaActivity('seguir con el turno');
+  } else if (state.job && state.playing && !introActive()) {
     const target = state.job.stage === 0 ? CALANDINA.pallet : CALANDINA.load;
     const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
     if (dist2d(px, pz, target.x, target.z) < 6.5) {
@@ -2456,7 +2615,8 @@ function updateCalandina(dt, t) {
         state.job = null; state.jobCd = 75; marker.visible = false;
         state.money += 60; sfx.money();
         spawnParticles(px, 2.5, pz, 0xf59b4c, 18, 3.4, 1);
-        toast('🍑 Turno en La Calandina completado: +60 €. El encargado te espera para otro.', 4.5);
+        state.calandinaPermit = false; // turno terminado: el permiso se agota
+        toast('🍑 Turno en La Calandina completado: +60 €. Don Manolito asiente: «Así, con respeto». Para otro turno, a pedir permiso.', 4.5);
         updateHUD();
       }
     }
@@ -2464,12 +2624,103 @@ function updateCalandina(dt, t) {
 }
 function startCalandinaJob() {
   if (state.job) { toast('🏭 Ya tienes un turno en marcha: sigue el marcador amarillo.'); return; }
-  if (state.jobCd > 0) { toast(`🏭 El encargado está organizando el siguiente turno (${Math.ceil(state.jobCd)} s).`); return; }
+  if (!state.calandinaPermit) { // el encargado no decide: decide Don Manolito
+    if (calandinaBoss) shout(calandinaBoss, 'Lo que diga Don Manolito.', 2.2);
+    denyCalandinaActivity('empezar un turno');
+    return;
+  }
+  if (state.jobCd > 0) { toast(`🏭 Don Manolito está organizando el siguiente turno (${Math.ceil(state.jobCd)} s).`); return; }
   state.job = { stage: 0 };
   marker.visible = true;
   marker.position.set(CALANDINA.pallet.x, 0, CALANDINA.pallet.z);
   toast('🏭 Turno en La Calandina: recoge un palet de melocotones en el almacén.', 4.5);
   sfx.pickup();
+}
+// --- Don Manolito: respeto absoluto y permiso para trabajar -----------------
+// Para hacer cosas dentro de La Calandina (misión 10, turno, calibrar,
+// cargar, usar la TORBA) hay que pedir permiso a Manolito con educación.
+// El permiso dura una visita: caduca al salir del complejo o al completar
+// el turno. La opción irrespetuosa lo deniega y toca volver a pedirlo bien.
+let manolitoChoiceOpen = false, manolitoSel = 0;
+let permitWarnCd = 0, torbaCd = 0, torbaAnimT = 0;
+function restoreCalandinaMarker() {
+  const step = currentStep();
+  if (step) { marker.visible = true; marker.position.set(step.x, groundHeight(step.x, step.z), step.z); }
+  else if (state.job) {
+    const t = state.job.stage === 0 ? CALANDINA.pallet : CALANDINA.load;
+    marker.visible = true; marker.position.set(t.x, 0, t.z);
+  } else marker.visible = false;
+}
+function denyCalandinaActivity(what = 'hacer eso', shoutText = null) {
+  if (permitWarnCd <= 0) { // aviso con su grito, sin repetir cada frame
+    if (manolito) shout(manolito, shoutText || '¡Alto! ¡Respeto y permiso!', 2.4);
+    sfx.shout();
+    toast(`✋ ¡Alto! Primero pide permiso a Don Manolito para ${what}. Está junto a la línea de calibrado.`, 4);
+    permitWarnCd = 5;
+  }
+  marker.visible = true; // el marcador apunta a Don Manolito hasta que dé permiso
+  marker.position.set(CALANDINA.manolito.x, 0, CALANDINA.manolito.z);
+  return false;
+}
+function setManolitoSel(sel) {
+  manolitoSel = sel;
+  $('manolito-yes').classList.toggle('selected', sel === 0);
+  $('manolito-no').classList.toggle('selected', sel === 1);
+}
+function askManolito() {
+  if (manolitoChoiceOpen) return;
+  if (state.calandinaPermit) {
+    if (manolito) shout(manolito, 'Permiso vigente. ¡A trabajar!', 2.2);
+    toast('👓 Don Manolito: «Permiso vigente para esta visita. Y con respeto, ¿eh?»', 3.4);
+    return;
+  }
+  manolitoChoiceOpen = true;
+  setManolitoSel(0);
+  $('manolito-choice').classList.remove('hidden');
+  $('prompt').classList.add('hidden');
+  if (manolito) shout(manolito, '¿Qué se le ofrece?', 2.2);
+  sfx.shout();
+}
+function chooseManolito(respectful) {
+  if (!manolitoChoiceOpen) return;
+  manolitoChoiceOpen = false;
+  $('manolito-choice').classList.add('hidden');
+  if (respectful) {
+    state.calandinaPermit = true;
+    if (manolito) shout(manolito, 'Permiso concedido. Y con respeto, ¿eh?', 2.8);
+    toast('👓 Don Manolito concede el permiso para esta visita: «Permiso concedido. Y con respeto, ¿eh?»', 4);
+    sfx.pickup();
+    restoreCalandinaMarker();
+  } else {
+    state.calandinaPermit = false;
+    if (manolito) shout(manolito, '¡¿Cómo?! ¡Respeto absoluto!', 2.8);
+    toast('👓 Don Manolito se ajusta las gafas: «¡¿Cómo?! Aquí se pide permiso con respeto. Vuelve cuando sepas pedirlo.» Sin permiso no hay trabajo en La Calandina.', 4.6);
+    sfx.shout();
+    marker.visible = true;
+    marker.position.set(CALANDINA.manolito.x, 0, CALANDINA.manolito.z);
+  }
+  updateHUD();
+}
+$('manolito-yes').onclick = () => chooseManolito(true);
+$('manolito-no').onclick = () => chooseManolito(false);
+$('manolito-yes').onmouseenter = () => setManolitoSel(0);
+$('manolito-no').onmouseenter = () => setManolitoSel(1);
+// Usar la TORBA: echar una caja y ver caer los melocotones rodando
+function useTorba() {
+  if (!state.calandinaPermit)
+    return denyCalandinaActivity('tocar la TORBA', '¡La TORBA no se toca sin permiso!');
+  if (torbaAnimT > 0) { toast('🍑 La TORBA ya está tragando melocotones…'); return true; }
+  torbaAnimT = 2.3;
+  sfx.torba();
+  spawnParticles(CALANDINA.torba.x, 11.8, CALANDINA.torba.z, 0xf59b4c, 20, 3.6, 1.1);
+  if (torbaCd <= 0) {
+    torbaCd = 25;
+    state.money += 8;
+    toast('🍑 Caja echada a la TORBA: los melocotones caen rodando a la cinta. +8 € de propina de la cooperativa.', 3.8);
+    setTimeout(() => sfx.money(), 650);
+  } else toast('🍑 Otra caja a la TORBA. Don Manolito vigila cada melocotón.', 3);
+  updateHUD();
+  return true;
 }
 // Marcador de misión 3D
 const marker = new THREE.Group();
@@ -3604,6 +3855,7 @@ const sfx = {
   bird: () => { const f = rand(2400, 3400); tone(f, 0.11, 'sine', 0.022, f * 1.35); tone(f * 1.2, 0.09, 'sine', 0.018, f * 0.9, 0.13); },
   cricket: () => { for (let i = 0; i < 3; i++) tone(4300, 0.05, 'sine', 0.012, null, i * 0.09); },
   water: () => noiseBurst(0.8, 0.025, 650),
+  torba: () => { noiseBurst(0.7, 0.09, 500); for (let i = 0; i < 7; i++) tone(rand(300, 620), 0.14, 'triangle', 0.05, null, i * 0.11); },
   teleport: () => { tone(392, 0.34, 'sine', 0.09, 1175); tone(784, 0.3, 'triangle', 0.07, 1568, 0.07); noiseBurst(0.22, 0.035, 3200); },
 };
 
@@ -3802,15 +4054,15 @@ const MISSIONS = [
   {
     // Añadida al final para no romper guardados de la cadena de 9 misiones
     title: '10 · La Calandina: turno de melocotón', reward: 220,
-    intro: [['Encargado de La Calandina', '¡Hombre, manos nuevas! En La Calandina entra el melocotón de media comarca: báscula, muelles, cámaras y la línea de calibrado no paran. ¿Te apuntas a un turno completo?']],
+    intro: [['Don Manolito', 'Alto ahí. Soy Don Manolito, encargado supremo de La Calandina. Aquí entra el melocotón de media comarca y mando yo: para trabajar, primero se pide permiso con respeto.']],
     steps: [
-      { x: CALANDINA.office.x, z: CALANDINA.office.z + 12, r: 11, text: 'Ve a La Calandina (junto a la A-226) y habla con el encargado', dialog: [['Encargado de La Calandina', 'Primero, cosecha: trae 6 cajas de melocotones de la huerta del Guadalope. Ojo con las carretillas, que aquí se trabaja en serio.']] },
+      { x: CALANDINA.office.x, z: CALANDINA.office.z + 12, r: 11, text: 'Ve a La Calandina, pide permiso a Don Manolito y preséntate en la oficina', dialog: [['Don Manolito', 'Permiso concedido, y con respeto. Primero, cosecha: trae 6 cajas de melocotones de la huerta del Guadalope. Al volver, permiso otra vez: cada visita, su permiso.']] },
       { x: 400, z: 60, r: 26, collect: 6, pickup: 'peachbox', timer: 190, text: 'Recoge 6 cajas de melocotones en la huerta', dialog: [['Agricultora', 'Cajas llenas y sin golpear, que luego la calibradora lo nota todo. ¡A La Calandina con ellas!']] },
-      { x: CALANDINA.scale.x, z: CALANDINA.scale.z, r: 13, timer: 170, text: 'Pasa por la báscula de La Calandina', dialog: [['Encargado de La Calandina', '24.860 kg de melocotón tardío. Registrado. Ahora al muelle de la nave principal, que las cámaras esperan.']] },
-      { x: CALANDINA.dock.x, z: CALANDINA.dock.z, r: 11, text: 'Descarga en el muelle de la nave principal', dialog: [['Encargado de La Calandina', 'Perfecto. Y ahora lo fino: la línea de calibrado. Pulsa Acción/E cuando cada melocotón cruce la zona verde.']] },
-      { x: CALANDINA.line.x, z: CALANDINA.line.z, r: 9, calibrate: 5, text: 'Calibra 5 melocotones en la línea (Acción/E en la zona verde)', dialog: [['Encargado de La Calandina', '¡Ni un calibre mal puesto! 18-20, 21-23, 24-26 y 27+: así sale el melocotón de Calanda al mundo. Carga el camión en expediciones.']] },
-      { x: CALANDINA.load.x, z: CALANDINA.load.z, r: 11, text: 'Carga el camión en expediciones', dialog: [['Encargado de La Calandina', 'Camión frigorífico cargado y precintado. Último tramo: escolta la salida hacia Alcañiz por la N-420, a tu ritmo (bonus si llegas pronto).']] },
-      { x: 430, z: 112, r: 17, timer: 190, text: 'Lleva la salida hasta la N-420, camino de Alcañiz', dialog: [['Encargado de La Calandina', '¡Turno completado como un profesional! Cuando quieras otro, pásate por la oficina: siempre hay palets que mover.']] },
+      { x: CALANDINA.scale.x, z: CALANDINA.scale.z, r: 13, timer: 170, text: 'Pasa por la báscula de La Calandina', dialog: [['Don Manolito', '24.860 kg de melocotón tardío. Registrado. Ahora al muelle de la nave principal, que las cámaras esperan.']] },
+      { x: CALANDINA.dock.x, z: CALANDINA.dock.z, r: 11, text: 'Descarga en el muelle de la nave principal', dialog: [['Don Manolito', 'Perfecto. Y ahora lo fino: la línea de calibrado. Pulsa Acción/E cuando cada melocotón cruce la zona verde.']] },
+      { x: CALANDINA.line.x, z: CALANDINA.line.z, r: 9, calibrate: 5, text: 'Calibra 5 melocotones en la línea (Acción/E en la zona verde)', dialog: [['Don Manolito', '¡Ni un calibre mal puesto! 18-20, 21-23, 24-26 y 27+: así sale el melocotón de Calanda al mundo. Carga el camión en expediciones.']] },
+      { x: CALANDINA.load.x, z: CALANDINA.load.z, r: 11, text: 'Carga el camión en expediciones', dialog: [['Don Manolito', 'Camión frigorífico cargado y precintado. Último tramo: escolta la salida hacia Alcañiz por la N-420, a tu ritmo (bonus si llegas pronto).']] },
+      { x: 430, z: 112, r: 17, timer: 190, text: 'Lleva la salida hasta la N-420, camino de Alcañiz', dialog: [['Don Manolito', '¡Turno completado como un profesional, y con respeto! Cuando quieras otro, ya sabes: primero, permiso.']] },
     ],
   },
 ];
@@ -3855,6 +4107,14 @@ addEventListener('keydown', e => {
       else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) setChoiceSel(intro.sel === 0 ? 1 : 0);
       else if (e.code === 'Enter' || e.code === 'Space') chooseIntro(intro.sel === 0);
     }
+    return;
+  }
+  if (manolitoChoiceOpen) { // menú de permiso de Don Manolito
+    if (e.code === 'KeyM') toggleMute();
+    else if (e.code === 'Digit1' || e.code === 'Numpad1') chooseManolito(true);
+    else if (e.code === 'Digit2' || e.code === 'Numpad2') chooseManolito(false);
+    else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) setManolitoSel(manolitoSel === 0 ? 1 : 0);
+    else if (e.code === 'Enter' || e.code === 'Space') chooseManolito(manolitoSel === 0);
     return;
   }
   if (state.bigmap) { // con el mapa abierto solo se teletransporta o se cierra
@@ -4167,6 +4427,7 @@ function completeStep() {
   if (step && step.dialog) showDialog(step.dialog);
   state.step++;
   if (state.step >= m.steps.length) {
+    if (state.mission === 9) state.calandinaPermit = false; // turno de misión terminado
     state.money += m.reward;
     sfx.mission();
     toast(`✅ Misión completada: ${m.title} · +${m.reward} €`, 4.5);
@@ -4232,6 +4493,13 @@ function updateMissions(dt) {
     p.obj.position.y = groundHeight(p.x, p.z) + 1.55 + Math.sin(performance.now() * 0.003 + i) * 0.22;
     if (dist2d(px, pz, p.x, p.z) < 3.4) { collectMissionPickup(i); return; }
   }
+  // Misión 10 dentro de La Calandina: sin permiso de Don Manolito no avanza
+  const stepNeedsPermit = state.mission === 9 && [0, 2, 3, 4, 5].includes(state.step);
+  if (stepNeedsPermit && !state.calandinaPermit) {
+    if (inCalandina(px, pz, 4) && dist2d(px, pz, step.x, step.z) < step.r + 6)
+      denyCalandinaActivity('seguir con el turno de la misión');
+    return;
+  }
   if (!step.pickup && !step.calibrate && dist2d(px, pz, step.x, step.z) < step.r) completeStep();
 }
 function nearestCar(maxD = 5.6) {
@@ -4288,6 +4556,7 @@ function buyKebab(kebab) {
 function calibratePress() {
   const step = currentStep();
   if (!step || !step.calibrate || state.calibCd > 0) return;
+  if (!state.calandinaPermit) { denyCalandinaActivity('calibrar melocotones'); return; }
   state.calibCd = 0.55;
   const phase = (performance.now() / 1500) % 1;
   if (phase > 0.34 && phase < 0.76) {
@@ -4307,9 +4576,16 @@ function contextAction() {
     ? { label: 'Desembarcar / bajar de la barca 🛶 (F: pescar desde la barca)', run: () => exitCar() }
     : { label: 'Salir del coche', run: () => exitCar() };
   const px = playerState.x, pz = playerState.z, step = currentStep();
+  // 0 · Don Manolito y la TORBA mandan en La Calandina
+  if (dist2d(px, pz, CALANDINA.manolito.x, CALANDINA.manolito.z) < 4.4)
+    return { label: state.calandinaPermit ? 'Hablar con Don Manolito 👓 (permiso vigente)' : 'Pedir permiso a Don Manolito 👓, encargado supremo', run: askManolito };
+  if (dist2d(px, pz, CALANDINA.torba.ix, CALANDINA.torba.iz) < 5.5)
+    return { label: state.calandinaPermit ? 'Echar una caja de melocotones a la TORBA 🍑' : 'La TORBA 🍑 (no se toca sin permiso de Don Manolito)', run: useTorba };
   // 1 · Misión y trabajo
   if (step && step.calibrate && dist2d(px, pz, CALANDINA.line.x, CALANDINA.line.z) < 11)
-    return { label: `Calibrar melocotón en la zona verde (${state.collected}/${step.calibrate})`, run: calibratePress };
+    return state.calandinaPermit
+      ? { label: `Calibrar melocotón en la zona verde (${state.collected}/${step.calibrate})`, run: calibratePress }
+      : { label: 'Calibrar melocotones (antes, permiso de Don Manolito 👓)', run: () => denyCalandinaActivity('calibrar melocotones') };
   for (let i = 0; i < activePickups.length; i++) {
     const p = activePickups[i];
     if (dist2d(px, pz, p.x, p.z) < 5) {
@@ -4320,7 +4596,9 @@ function contextAction() {
     }
   }
   if (!step && dist2d(px, pz, CALANDINA.office.x, CALANDINA.office.z + 12) < 13)
-    return { label: state.job ? 'Turno en marcha: sigue el marcador' : 'Hablar con el encargado · turno en La Calandina (+60 €)', run: startCalandinaJob };
+    return { label: state.job ? 'Turno en marcha: sigue el marcador'
+      : state.calandinaPermit ? 'Hablar con el encargado · turno en La Calandina (+60 €)'
+      : 'Turno en La Calandina (antes, permiso de Don Manolito 👓)', run: startCalandinaJob };
   // 1b · Kebab de Alcañiz: en el mostrador se compra con el mismo botón
   for (const kebab of kebabs)
     if (dist2d(px, pz, kebab.counter.x, kebab.counter.z) < 4.4)
@@ -4369,7 +4647,7 @@ function contextAction() {
     return { label: 'Atracar la tienda (2 ★)', run: () => crimeInteract('shop') };
   let victim = null, vd = 2.7;
   for (const p of peds) {
-    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || !isBehindPed(p)) continue;
+    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || p.isManolito || p.isBoss || !isBehindPed(p)) continue;
     const d = dist2d(p.x, p.z, px, pz);
     if (d < vd) { vd = d; victim = p; }
   }
@@ -4398,16 +4676,16 @@ function contextAction() {
     if (d < td) { td = d; talker = p; }
   }
   if (talker) return {
-    label: talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
+    label: talker.isManolito ? 'Hablar con Don Manolito 👓' : talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
     run: () => {
-      shout(talker, talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? '¡A trabajar!' : talker.isWorker ? '¡Ojo con la carretilla!' : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
+      shout(talker, talker.isManolito ? '¡Respeto absoluto!' : talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? 'Lo que diga Don Manolito.' : talker.isWorker ? pick(['¡Ojo con la carretilla!', '¡Que viene Don Manolito!', 'La TORBA no para hoy.']) : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
       sfx.shout();
     },
   };
   return null;
 }
 function interact() {
-  if (!state.playing || state.paused || introActive()) return;
+  if (!state.playing || state.paused || introActive() || manolitoChoiceOpen) return;
   initAudio();
   const action = contextAction();
   if (action) action.run();
@@ -4503,6 +4781,13 @@ function punch() {
     if (d >= bd) continue;
     const dot = d < 0.01 ? 1 : ((p.x - playerState.x) * fx + (p.z - playerState.z) * fz) / d;
     if (dot > 0.15) { bd = d; best = p; }
+  }
+  if (best && best.isManolito) { // a Don Manolito no se le pega: respeto absoluto
+    sfx.whoosh();
+    state.calandinaPermit = false;
+    shout(best, '¡Respeto absoluto!', 2.6); sfx.shout();
+    toast('👓 Don Manolito esquiva el puñetazo y te retira el permiso: «¡Respeto absoluto! Sin permiso no hay trabajo.»', 4);
+    return;
   }
   if (best) {
     sfx.punch();
@@ -5086,13 +5371,15 @@ function updatePeds(dt, t) {
       continue;
     }
     p.group.rotation.z = 0;
-    if (p.stationary) { // dependiente del kebab: tras el mostrador, saludando
+    if (p.stationary) { // tras el mostrador o en su puesto, saludando
       p.greetCd = Math.max(0, (p.greetCd || 0) - dt);
       const targetHeading = dPlayer < 9
-        ? Math.atan2(px - p.x, pz - p.z) : p.kebab.rot;
+        ? Math.atan2(px - p.x, pz - p.z) : (p.homeHeading ?? p.kebab?.rot ?? p.heading);
       p.heading = angLerp(p.heading, targetHeading, dt * 4);
       if (state.playing && !state.inCar && dPlayer < 6.5 && p.greetCd <= 0 && p.scared <= 0) {
-        shout(p, p.isBarman
+        shout(p, p.isManolito
+          ? (state.calandinaPermit ? '¡A trabajar, con respeto!' : '¡Alto! ¿Permiso?')
+          : p.isBarman
           ? pick(['¡Buenas! ¿Un café? ☕', 'El bocadillo de hoy, de melocotón y jamón.', 'Pasa, pasa, que hay tertulia.'])
           : pick(['¡Pasa, amigo!', '¡Kebab, dürüm, falafel!', '¡Recién cortado del rollo!']), 2);
         p.greetCd = 18;
@@ -5100,7 +5387,7 @@ function updatePeds(dt, t) {
       p.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
       p.group.rotation.y = p.heading;
       animatePerson(p, 0, dt, t);
-      if (dPlayer < 9) p.armR.rotation.x = -0.7 + Math.sin(t * 3.2) * 0.18; // gesto de «pasa, pasa»
+      if (dPlayer < 9) p.armR.rotation.x = p.isManolito ? -1.25 + Math.sin(t * 4) * 0.12 : -0.7 + Math.sin(t * 3.2) * 0.18; // Manolito señala; el resto, «pasa, pasa»
       continue;
     }
     if (p.isAndorra && state.playing && dPlayer < 8) {
@@ -5541,6 +5828,16 @@ function drawMinimap() {
       mm.fillRect(lx - w / 2 - 3, ly - 8, w + 6, 15);
       mm.fillStyle = '#14532d'; mm.fillText('🍑 LA CALANDINA', lx, ly + 3);
     }
+    const [tx2, ty2] = toMap(CALANDINA.torba.x, CALANDINA.torba.z);
+    mm.fillStyle = '#d9820f'; mm.strokeStyle = '#7a1f2b'; mm.lineWidth = 1.8;
+    mm.beginPath(); mm.arc(tx2, ty2, 7, 0, Math.PI * 2); mm.fill(); mm.stroke();
+    mm.font = 'bold 8px Arial'; mm.textAlign = 'center'; mm.fillStyle = '#fff';
+    mm.fillText('TORBA', tx2, ty2 + 3);
+    const [mx3, my3] = toMap(CALANDINA.manolito.x, CALANDINA.manolito.z);
+    mm.fillStyle = '#ffd166'; mm.strokeStyle = '#14532d'; mm.lineWidth = 1.6;
+    mm.beginPath(); mm.arc(mx3, my3, 6, 0, Math.PI * 2); mm.fill(); mm.stroke();
+    mm.font = 'bold 9px Arial'; mm.fillStyle = '#14532d';
+    mm.fillText('👓', mx3, my3 + 3);
   }
   { // Alcañiz: plaza y sus 3 kebabs en el minimapa
     mm.fillStyle = '#d9c9a8'; rect(ALCANIZ.cx - 72, ALCANIZ.cz - 62, ALCANIZ.cx + 72, ALCANIZ.cz + 66); mm.fill();
@@ -5588,7 +5885,10 @@ function drawMinimap() {
     mm.beginPath(); mm.moveTo(ax, ay); mm.lineTo(bx, by); mm.stroke();
   }
   const step = currentStep();
-  const markerAt = step ? [step.x, step.z] : state.job
+  const needsPermit = !state.calandinaPermit && inCalandina(px, pz, 30) &&
+    (state.job || (state.mission === 9 && [0, 2, 3, 4, 5].includes(state.step)));
+  const markerAt = needsPermit ? [CALANDINA.manolito.x, CALANDINA.manolito.z]
+    : step ? [step.x, step.z] : state.job
     ? (state.job.stage === 0 ? [CALANDINA.pallet.x, CALANDINA.pallet.z] : [CALANDINA.load.x, CALANDINA.load.z]) : null;
   if (markerAt) {
     let [mx, my] = toMap(markerAt[0], markerAt[1]);
@@ -5663,6 +5963,7 @@ const MAP_LABELS = [
   { x: -150, z: 168, text: 'ALMAZARA · aceite', name: 'Almazara · aceite del Bajo Aragón', ax: -150, az: 148, heading: 0 },
   { x: -330, z: 250, text: 'OLIVARES', name: 'Olivares', ax: -330, az: 250, heading: Math.PI / 2 },
   { x: CALANDINA.cx, z: CALANDINA.cz, text: '🍑 LA CALANDINA', name: 'La Calandina', ax: 330, az: 365, heading: -Math.PI / 2, color: '#14532d' },
+  { x: CALANDINA.torba.x, z: 414, text: 'TORBA', name: 'La TORBA · La Calandina', ax: 226, az: 390, heading: Math.PI, color: '#7a1f2b' },
   { x: ALCANIZ.cx, z: ALCANIZ.cz - 24, text: 'ALCAÑIZ 🥙', name: 'Alcañiz · plaza de los 3 kebabs', ax: 800, az: 10, heading: Math.PI, color: '#7a1f2b' },
   { x: -380, z: 130, text: 'N-211', name: 'N-211', ax: -380, az: 108, heading: Math.PI / 2 },
   { x: 430, z: 140, text: 'N-420', name: 'N-420 · a Alcañiz', ax: 430, az: 112, heading: 1.46 },
@@ -6022,6 +6323,7 @@ function animate(now) {
   const t = now / 1000;
   if (state.playing && !state.paused && !state.bigmap) {
     if (introActive()) updateIntro(dt, t);
+    else if (manolitoChoiceOpen) { /* Don Manolito espera tu respuesta */ }
     else if (state.inCar) updateDriving(dt); else updatePlayer(dt, t);
     state.playTime += dt;
     if (objectiveToastT > 0) { objectiveToastT -= dt; if (objectiveToastT <= 0) $('objective-toast').classList.add('hidden'); }
@@ -6072,7 +6374,10 @@ requestAnimationFrame(animate);
 export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, colliders, cars, peds, peachTrees,
   state, playerState, punch, commitCrime, enterCar, exitCar, crimeInteract, breakables, breakProp, toggleSiren, startGame,
   intro, mohamed, startIntro, chooseIntro, updateIntro,
-  CALANDINA, forklifts, beltPeaches, updateCalandina, startCalandinaJob, calibratePress,
+  CALANDINA, forklifts, beltPeaches, torbaPeaches, updateCalandina, startCalandinaJob, calibratePress,
+  get manolito() { return manolito; }, get calandinaBoss() { return calandinaBoss; },
+  askManolito, chooseManolito, denyCalandinaActivity, useTorba,
+  get manolitoChoiceOpen() { return manolitoChoiceOpen; }, get torbaAnimT() { return torbaAnimT; },
   contextAction, interact, collectMissionPickup, currentStep, startMission, completeStep, updateMissions,
   minimapDelta, drawMinimap, drawBigmap, setCamYaw: v => { camYaw = v; }, get camYaw() { return camYaw; },
   TELEPORT_DESTINATIONS, MAP_LABELS, bigmapLabelAt, teleportSel, teleportTo, ALCANIZ, kebabs, inKebab, kebabAt, buyKebab, updateKebabs,

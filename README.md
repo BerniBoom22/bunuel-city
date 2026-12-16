@@ -250,7 +250,8 @@ Al terminar, el mundo queda libre: recoge melocotones en la huerta, reparte
 aceite desde la almazara o melocotones desde la cooperativa, haz **turnos
 repetibles en La Calandina** (palet del almacén al muelle, +60 €, hablando
 con el encargado en la oficina), coge cualquier coche (también tractores y
-furgonetas) y haz un poco de todo.
+furgonetas) y haz un poco de todo. Eso sí: en La Calandina manda
+**Don Manolito** y sin su permiso no se trabaja (ver abajo).
 
 ### La Calandina 🏭🍑
 
@@ -265,6 +266,28 @@ melocotones en movimiento, calibradora y salidas por calibre 18-20/21-23/
 muelles y uno que entra, pesa, carga y sale en bucle, y trabajadores con
 chaleco reflectante. Aparece en el minimapa, en el mapa completo, como zona
 al entrar y con su cartel de punto de interés.
+
+#### Don Manolito y la TORBA 👓🍑
+
+Dentro del complejo, junto a la línea de calibrado, está **Don Manolito**,
+el **encargado supremo**: gafas grandes redondas, dientes de ratón (dos
+paletas), corbata, chaleco y portapapeles. Exige **respeto absoluto**: para
+hacer cosas en La Calandina (la misión 10, los turnos repetibles, calibrar,
+cargar o usar la TORBA) primero hay que **pedirle permiso** con el botón de
+Acción/E y elegir la opción educada —«Don Manolito, ¿me da permiso, por
+favor?»—. Si vas de sobrado («Eh, Manolito, voy a lo mío»), te deniega el
+permiso con una bronca cómica y toca volver a pedirlo como es debido. El
+permiso dura **una visita**: caduca al salir del complejo o al completar el
+turno. El encargado de la oficina ya no decide nada: «Lo que diga Don
+Manolito».
+
+Y junto a la línea se alza la **TORBA**, la tolva enorme del complejo, con
+su rótulo gigante, boca ancha llena de melocotones, patas metálicas y
+canaleta hacia la cinta. Con permiso, pulsa Acción/E junto a ella para
+echar una caja y ver los melocotones caer rodando (+8 € de propina, con
+descanso entre cajas). Sin permiso, Manolito grita desde lejos: «¡La TORBA
+no se toca sin permiso!». La TORBA sale en el minimapa, tiene etiqueta
+propia en el mapa completo y cartel de punto de interés.
 
 ## La ciudad sin ley: libertad delictiva 🚔
 

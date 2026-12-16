@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Buñuel City — La ciudad sin ley · Calanda 3D</title>
 <meta name="description" content="Buñuel City: videojuego web 3D original de mundo abierto ambientado en una recreación estilizada de Calanda, Teruel, la ciudad de Luis Buñuel. Tambores, cine, melocotón tardío, Los Arcos y el embalse.">
-<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16h">
-<link rel="stylesheet" href="style.css?v=2026-12-16h">
+<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16i">
+<link rel="stylesheet" href="style.css?v=2026-12-16i">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -47,6 +47,15 @@
       </div>
       <div id="choice-hint">Pulsa <kbd>1</kbd> / <kbd>2</kbd> o elige con las flechas y <kbd>Enter</kbd></div>
     </div>
+    <div id="manolito-choice" class="hidden">
+      <div id="manolito-name">Don Manolito · Encargado supremo de La Calandina</div>
+      <div id="manolito-text">«Alto ahí. En La Calandina mando yo, y aquí se pide permiso con <em>respeto absoluto</em>. ¿Qué se le ofrece?»</div>
+      <div id="manolito-buttons">
+        <button id="manolito-yes">🙏 Don Manolito, ¿me da permiso, por favor?</button>
+        <button id="manolito-no">Eh, Manolito, voy a lo mío</button>
+      </div>
+      <div id="manolito-hint">Pulsa <kbd>1</kbd> / <kbd>2</kbd> o elige con las flechas y <kbd>Enter</kbd></div>
+    </div>
     <div id="hud-buttons">
       <button id="btn-mission" title="Ver / ocultar objetivo de misión (J)">📜</button>
       <button id="btn-radio" title="Radio del coche (Q)">📻</button>
@@ -71,7 +80,7 @@
   <div id="start-screen">
     <div class="panel start-panel">
       <div class="kicker">CALANDA · BAJO ARAGÓN · TERUEL</div>
-      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16h" alt="Buñuel City: La ciudad sin ley"></h1>
+      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16i" alt="Buñuel City: La ciudad sin ley"></h1>
       <p class="tagline">Tambores, cine y melocotones en el pueblo de Luis Buñuel. A pie o en coche, tú mandas.</p>
       <button id="btn-play">▶ &nbsp;Jugar en 3D</button>
       <button id="btn-continue" class="secondary hidden">Continuar partida guardada</button>
@@ -81,7 +90,7 @@
   </div>
   <div id="pause-screen" class="hidden">
     <div class="panel pause-panel">
-      <img class="pause-logo" src="logo.svg?v=2026-12-16h" alt="Buñuel City: La ciudad sin ley">
+      <img class="pause-logo" src="logo.svg?v=2026-12-16i" alt="Buñuel City: La ciudad sin ley">
       <h2>⏸ Pausa</h2>
       <p class="pause-sub">Buñuel City · el tambor descansa un momento</p>
       <div id="pause-menu">
@@ -134,7 +143,10 @@
       <div id="pause-world" class="hidden">
         <p class="pause-info">Un sandbox 3D original en el pueblo de Luis Buñuel: tambores que
         suenan en el cine, la iglesia sin torre, el milagro de Pellicer, melocotones
-        con denominación de origen, el mega complejo de La Calandina, Los Arcos y el
+        con denominación de origen, el mega complejo de La Calandina —donde manda
+        <strong>Don Manolito</strong>, encargado supremo de gafas y dientes de ratón:
+        para trabajar allí hay que pedirle permiso con respeto absoluto, y ojo
+        con tocar la enorme <strong>TORBA</strong> sin su permiso—, Los Arcos y el
         embalse. Al noreste, <strong>Alcañiz</strong> con sus 3 kebabs visitables por
         dentro (con el rollo de carne girando); al noroeste por la A-1407,
         <strong>Andorra (Teruel)</strong> minera, con su Museo Minero y el complejo de
@@ -188,6 +200,6 @@
   </div>
   <div id="fade"></div>
 </div>
-<script type="module" src="game.js?v=2026-12-16h"></script>
+<script type="module" src="game.js?v=2026-12-16i"></script>
 </body>
 </html>
