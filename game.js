@@ -487,7 +487,8 @@ const POIS = [
 const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424,
   gate: { x: 338, z: 365 }, scale: { x: 326, z: 365 }, office: { x: 316, z: 344 },
   dock: { x: 222, z: 365 }, line: { x: 258, z: 392 }, load: { x: 305, z: 376 },
-  pallet: { x: 192, z: 374 }, manolito: { x: 240, z: 397 }, torba: { x: 226, z: 380, ix: 226, iz: 389 } };
+  pallet: { x: 192, z: 374 }, manolito: { x: 326, z: 359 }, // frente al spawnpoint de la etiqueta (330,365), junto a la báscula y fuera del vial
+  torba: { x: 226, z: 380, ix: 226, iz: 389 } };
 const inCalandina = (x, z, m = 0) => x > CALANDINA.minX - m && x < CALANDINA.maxX + m && z > CALANDINA.minZ - m && z < CALANDINA.maxZ + m;
 // Alcañiz: pueblo vecino pequeño al noreste, famoso aquí por sus 3 kebabs
 const ALCANIZ = { cx: 800, cz: -10, plaza: { x: 800, z: -6 } };
@@ -2077,7 +2078,7 @@ for (let i = 0; i < 8; i++) scene.add(box(1.3, 0.9, 1.3, mat(0x5a6e3a), -164 + (
 const forklifts = [], beltPeaches = [], torbaPeaches = [];
 let manolito = null, calandinaBoss = null; // Don Manolito manda; el encargado le rinde cuentas
 let calandinaTruck = null, calibZoneMat = null;
-const CALANDINA_SPOTS = [[222, 364], [258, 394], [305, 376], [316, 352], [205, 372], [326, 356], [228, 402], [286, 402]];
+const CALANDINA_SPOTS = [[222, 364], [258, 394], [305, 376], [316, 352], [205, 372], [308, 358], [228, 402], [286, 402]];
 function industrialShed(cx, cz, w, d, h, label, sub, wallColor = 0xdfe5e8) {
   const g = new THREE.Group();
   g.add(box(w, h, d, new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.62, metalness: 0.25, map: TEX.sheet }), 0, h / 2, 0));
@@ -2411,7 +2412,7 @@ function makeTruck(label = 'LA CALANDINA') {
     calandinaTruck.group.rotation.y = -Math.PI / 2;
   }
   // Trabajadores con chaleco reflectante y el encargado
-  const workerSpots = [[222, 364], [258, 394], [305, 376], [205, 372], [326, 356], [228, 402]];
+  const workerSpots = [[222, 364], [258, 394], [305, 376], [205, 372], [308, 358], [228, 402]];
   workerSpots.forEach(([x, z], i) => {
     const w = makePerson({ shirt: i % 2 ? 0xff8c1a : 0xd7e021, pants: 0x2c3e63, hat: 0xf2f0e6,
       skin: pick([0xe8b48c, 0xd99e72, 0xc98a5e]), hair: pick([0x2a1c10, 0x4a2f1c, 0x8a8a8a]) });
@@ -2475,6 +2476,7 @@ function makeTruck(label = 'LA CALANDINA') {
     const paper = box(0.36, 0.48, 0.02, mat(0xffffff, 0.9), 0, -0.64, 0.24, false);
     paper.rotation.x = -0.35; mp.armL.add(paper);
     mp.group.position.set(CALANDINA.manolito.x, 0.2, CALANDINA.manolito.z);
+    mp.group.rotation.y = Math.PI / 2; // de cara a quien llega por la puerta
     scene.add(mp.group);
     const bubble = makeBubble(); mp.group.add(bubble);
     { // nombre y cargo sobre la cabeza
@@ -2491,17 +2493,17 @@ function makeTruck(label = 'LA CALANDINA') {
       mp.group.add(nameSpr);
     }
     manolito = { ...mp, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
-      isWorker: true, isManolito: true, stationary: true, homeHeading: 0, greetCd: 0,
+      isWorker: true, isManolito: true, stationary: true, homeHeading: Math.PI / 2, greetCd: 0, // mirando al este, hacia la puerta/spawn
       x: CALANDINA.manolito.x, z: CALANDINA.manolito.z,
       tx: CALANDINA.manolito.x, tz: CALANDINA.manolito.z,
-      heading: 0, speed: 0, wait: 999, scared: 0, fallen: 0 };
+      heading: Math.PI / 2, speed: 0, wait: 999, scared: 0, fallen: 0 };
     peds.push(manolito);
     // Cartel junto a su puesto, que quede claro quién manda
     const post = sign(['ENCARGADO SUPREMO', 'Pida permiso antes de trabajar'], 6.4, 2.2,
       { bg: '#14532d', fg: '#ffffff', border: '#ffd166', font: 'bold 68px Arial,sans-serif', w: 1024, h: 350 });
-    post.position.set(CALANDINA.manolito.x + 3.6, 2.5, CALANDINA.manolito.z + 0.6);
+    post.position.set(CALANDINA.manolito.x, 2.5, CALANDINA.manolito.z - 4.2); post.rotation.y = Math.PI / 2; // legible desde la puerta
     scene.add(post);
-    scene.add(cyl(0.09, 0.09, 2.6, MAT.metal, CALANDINA.manolito.x + 3.6, 1.3, CALANDINA.manolito.z + 0.6, 8));
+    scene.add(cyl(0.09, 0.09, 2.6, MAT.metal, CALANDINA.manolito.x, 1.3, CALANDINA.manolito.z - 4.2, 8));
   }
 }
 // Vida de los kebabs: el rollo gira, la resistencia brilla y el tejado se
@@ -2655,7 +2657,7 @@ function denyCalandinaActivity(what = 'hacer eso', shoutText = null) {
   if (permitWarnCd <= 0) { // aviso con su grito, sin repetir cada frame
     if (manolito) shout(manolito, shoutText || '¡Alto! ¡Respeto y permiso!', 2.4);
     sfx.shout();
-    toast(`✋ ¡Alto! Primero pide permiso a Don Manolito para ${what}. Está junto a la línea de calibrado.`, 4);
+    toast(`✋ ¡Alto! Primero pide permiso a Don Manolito para ${what}. Te espera frente a la puerta, junto a la báscula.`, 4);
     permitWarnCd = 5;
   }
   marker.visible = true; // el marcador apunta a Don Manolito hasta que dé permiso
@@ -4577,7 +4579,7 @@ function contextAction() {
     : { label: 'Salir del coche', run: () => exitCar() };
   const px = playerState.x, pz = playerState.z, step = currentStep();
   // 0 · Don Manolito y la TORBA mandan en La Calandina
-  if (dist2d(px, pz, CALANDINA.manolito.x, CALANDINA.manolito.z) < 4.4)
+  if (dist2d(px, pz, CALANDINA.manolito.x, CALANDINA.manolito.z) < 7.5) // prompt ya desde el spawnpoint de la puerta
     return { label: state.calandinaPermit ? 'Hablar con Don Manolito 👓 (permiso vigente)' : 'Pedir permiso a Don Manolito 👓, encargado supremo', run: askManolito };
   if (dist2d(px, pz, CALANDINA.torba.ix, CALANDINA.torba.iz) < 5.5)
     return { label: state.calandinaPermit ? 'Echar una caja de melocotones a la TORBA 🍑' : 'La TORBA 🍑 (no se toca sin permiso de Don Manolito)', run: useTorba };
@@ -5376,7 +5378,7 @@ function updatePeds(dt, t) {
       const targetHeading = dPlayer < 9
         ? Math.atan2(px - p.x, pz - p.z) : (p.homeHeading ?? p.kebab?.rot ?? p.heading);
       p.heading = angLerp(p.heading, targetHeading, dt * 4);
-      if (state.playing && !state.inCar && dPlayer < 6.5 && p.greetCd <= 0 && p.scared <= 0) {
+      if (state.playing && !state.inCar && dPlayer < (p.isManolito ? 9.5 : 6.5) && p.greetCd <= 0 && p.scared <= 0) {
         shout(p, p.isManolito
           ? (state.calandinaPermit ? '¡A trabajar, con respeto!' : '¡Alto! ¿Permiso?')
           : p.isBarman

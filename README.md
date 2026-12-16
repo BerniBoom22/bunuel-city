@@ -269,7 +269,7 @@ al entrar y con su cartel de punto de interés.
 
 #### Don Manolito y la TORBA 👓🍑
 
-Dentro del complejo, junto a la línea de calibrado, está **Don Manolito**,
+Frente a la puerta del complejo, junto a la báscula —lo primero que ves al llegar o teletransportarte—, está **Don Manolito**,
 el **encargado supremo**: gafas grandes redondas, dientes de ratón (dos
 paletas), corbata, chaleco y portapapeles. Exige **respeto absoluto**: para
 hacer cosas en La Calandina (la misión 10, los turnos repetibles, calibrar,
