@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Buñuel City — La ciudad sin ley · Calanda 3D</title>
 <meta name="description" content="Buñuel City: videojuego web 3D original de mundo abierto ambientado en una recreación estilizada de Calanda, Teruel, la ciudad de Luis Buñuel. Tambores, cine, melocotón tardío, Los Arcos y el embalse.">
-<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16m">
-<link rel="stylesheet" href="style.css?v=2026-12-16m">
+<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16n">
+<link rel="stylesheet" href="style.css?v=2026-12-16n">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -35,6 +35,7 @@
     </div>
     <div id="objective-toast" class="hidden"></div>
     <div id="saved-indicator" class="hidden">Guardado ✓</div>
+    <div id="fps-meter" class="hidden">📈 — fps</div>
     <div id="pin-hud" class="hidden"></div>
     <div id="toast" class="hidden"></div>
     <div id="permit-banner" class="hidden"></div>
@@ -85,7 +86,7 @@
   <div id="start-screen">
     <div class="panel start-panel">
       <div class="kicker">CALANDA · BAJO ARAGÓN · TERUEL</div>
-      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16m" alt="Buñuel City: La ciudad sin ley"></h1>
+      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16n" alt="Buñuel City: La ciudad sin ley"></h1>
       <p class="tagline">Tambores, cine y melocotones en el pueblo de Luis Buñuel. A pie o en coche, tú mandas.</p>
       <button id="btn-play">▶ &nbsp;Jugar en 3D</button>
       <button id="btn-continue" class="secondary hidden">Continuar partida guardada</button>
@@ -117,7 +118,7 @@
   </div>
   <div id="pause-screen" class="hidden">
     <div class="panel pause-panel">
-      <img class="pause-logo" src="logo.svg?v=2026-12-16m" alt="Buñuel City: La ciudad sin ley">
+      <img class="pause-logo" src="logo.svg?v=2026-12-16n" alt="Buñuel City: La ciudad sin ley">
       <h2>⏸ Pausa</h2>
       <p class="pause-sub">Buñuel City · el tambor descansa un momento</p>
       <div id="pause-menu">
@@ -214,12 +215,15 @@
         <button id="btn-sound-back" class="secondary">← Volver al menú</button>
       </div>
       <div id="pause-quality" class="hidden">
-        <p class="pause-info">Personajes y coches redondeados, edificios con textura,
-        sombras suaves y efectos. Si tu móvil va a tirones, baja la calidad: se
-        ajustan resolución, sombras, nubes y partículas. También hay bajada
-        automática si el juego detecta que va justo.</p>
+        <p class="pause-info">Motor exprimido: reflejos de entorno, relieve en piedra,
+        ladrillo y teja, pintura de coche con brillo, hierba que se mece, espuma
+        en el embalse y efectos de cámara. Elige calidad según tu equipo: cada
+        nivel cambia resolución, sombras, distancia, partículas y reflejos.
+        Si el FPS cae, el juego baja un escalón solo para seguir fluido.</p>
         <button id="btn-quality" class="secondary">🎨 Gráficos: Alta</button>
-        <p class="small">Toca para cambiar entre Alta, Media y Baja. Tu elección se recuerda.</p>
+        <p class="small" id="quality-desc">Toca para cambiar entre Baja, Media, Alta y Ultra. Tu elección se recuerda.</p>
+        <button id="btn-set-fx" class="secondary">🎬 Efectos de cámara: sí</button>
+        <button id="btn-set-fps" class="secondary">📈 Medidor FPS: no</button>
         <button id="btn-quality-back" class="secondary">← Volver al menú</button>
       </div>
       <div id="pause-diary" class="hidden">
@@ -264,6 +268,6 @@
   </div>
   <div id="fade"></div>
 </div>
-<script type="module" src="game.js?v=2026-12-16m"></script>
+<script type="module" src="game.js?v=2026-12-16n"></script>
 </body>
 </html>

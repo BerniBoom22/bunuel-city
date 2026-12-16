@@ -442,8 +442,35 @@ Menos poligonal y con más detalle, todo procedural (sin assets externos):
   dorados, halo del sol y de las farolas, nubes con volumen y sombras suaves.
 - **Efectos**: polvo al derrapar, salpicaduras al vadear, hojas cayendo, humo
   de chimeneas y de coches dañados.
-- **Calidad gráfica** Alta/Media/Baja en el menú de pausa (guardada); si el FPS
-  cae, el juego baja un escalón solo para seguir fluido en el móvil.
+- **Calidad gráfica** Baja/Media/Alta/**Ultra** en el menú de pausa (guardada;
+  móvil arranca en Media, PC en Alta y Ultra solo si la eliges). Cada nivel
+  cambia de verdad resolución, tamaño y distancia de sombras, niebla,
+  partículas, reflejos de entorno, hierba y efectos de cámara. Si el FPS
+  cae, el juego baja un escalón solo para seguir fluido. Medidor de FPS
+  opcional en la misma sección.
+
+## Motor exprimido 🚀
+
+Segunda pasada gráfica, con niveles reales y medibles:
+
+- **Reflejos de entorno**: mapa PMREM procedural (cielo, horizonte cálido y
+  sol) que se refleja en pintura de coches con *clearcoat*, cristales y agua.
+- **Relieve procedural** (*bump*) en piedra, ladrillo, teja, asfalto, acera
+  y chapa industrial, generado por canvas y compartido.
+- **Luz por hora**: ambiente hemisférico que sigue al sol, atardecer dorado
+  con sombras largas, noche con farolas cercanas con luz real que tiñe el
+  suelo (pool según calidad) y ventanas cálidas. Tone mapping ACES.
+- **Naturaleza**: hasta 5.200 matas de hierba instanciadas que se mecen con
+  el cierzo (Alta/Ultra), espuma en la orilla y la presa del embalse, niebla
+  suave al amanecer sobre el agua y polvo dorado en la huerta al atardecer.
+- **Efectos de cámara** (Alta/Ultra, desactivables en Pausa → Calidad):
+  viñeta y color cinematográfico, viñeta dinámica al conducir rápido como
+  desenfoque de velocidad simulado y refuerzo en diálogos como profundidad
+  de campo simulada. Sin postproceso pesado: es un overlay CSS, honesto y
+  barato, no un *motion blur* ni un DOF reales.
+- **Rendimiento**: LOD por preset (hierba, nubes, partículas, distancia de
+  niebla/sombras), texturas y materiales compartidos, instancing existente
+  y bajada automática de calidad si el FPS cae.
 
 ## Paquete de pulido de gameplay ✨
 

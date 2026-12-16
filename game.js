@@ -22,7 +22,7 @@ function angLerp(a, b, t) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d 
 const SAVE_KEY = 'bunuel-city-v1';
 const SETTINGS_KEY = 'bunuel-city-settings';
 const DEFAULT_SETTINGS = { autoCam: true, vibrate: true, hudScale: 1, contrast: false,
-  reduceMotion: false, touchScale: 1, battery: false,
+  reduceMotion: false, touchScale: 1, battery: false, fx: true, fpsMeter: false,
   keys: { action: 'KeyE', punch: 'KeyF', jump: 'Space' } };
 const settings = (() => {
   try {
@@ -57,6 +57,8 @@ function syncSettingsUI() {
   set('btn-set-motion', `🌀 Reducir movimiento: ${settings.reduceMotion ? 'sí' : 'no'}`);
   set('btn-set-touch', `👆 Botones táctiles: ${settings.touchScale < 1 ? 'pequeños' : settings.touchScale > 1 ? 'grandes' : 'normales'}`);
   set('btn-set-battery', `🔋 Ahorro de batería: ${settings.battery ? 'sí (30 fps)' : 'no'}`);
+  set('btn-set-fx', `🎬 Efectos de cámara: ${settings.fx ? 'sí' : 'no'}`);
+  set('btn-set-fps', `📈 Medidor FPS: ${settings.fpsMeter ? 'sí' : 'no'}`);
   set('btn-key-action', `Acción: ${keyLabel(settings.keys.action)}`);
   set('btn-key-punch', `Puñetazo: ${keyLabel(settings.keys.punch)}`);
   set('btn-key-jump', `Saltar / derrape: ${keyLabel(settings.keys.jump)}`);
@@ -116,10 +118,22 @@ function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); }
 const canvas = $('game');
 // Calidad gráfica: Alta/Media/Baja (pausa) guardada; si el FPS cae, baja sola.
 const QUALITY_KEY = 'bunuel-city-quality';
-const QUALITY_LEVELS = ['baja', 'media', 'alta'];
+const QUALITY_LEVELS = ['baja', 'media', 'alta', 'ultra'];
+// Presets medibles: cada nivel cambia de verdad resolución, sombras, niebla/
+// distancia, partículas, reflejos de entorno, vegetación y efectos de cámara.
+const QUALITY_PRESETS = {
+  baja:  { label: 'Baja',  desc: 'máxima fluidez en móvil modesto', pixelRatio: 1,    shadow: 1024, shadowDist: 95,  fogFar: 0.72, particles: 0.3,  env: 0.25, clouds: 0,  grass: 0,    fx: false, clearcoat: 0,   lampLights: 0 },
+  media: { label: 'Media', desc: 'equilibrio para móvil',           pixelRatio: 1.35, shadow: 1536, shadowDist: 125, fogFar: 0.88, particles: 0.65, env: 0.55, clouds: 12, grass: 900,  fx: false, clearcoat: 0.35, lampLights: 2 },
+  alta:  { label: 'Alta',  desc: 'detalle completo en PC/móvil potente', pixelRatio: 2, shadow: 2048, shadowDist: 155, fogFar: 1, particles: 1, env: 0.9, clouds: 22, grass: 2600, fx: true, clearcoat: 0.8, lampLights: 4 },
+  ultra: { label: 'Ultra', desc: 'todo al máximo, para PC potente', pixelRatio: 2.5, shadow: 3072, shadowDist: 195, fogFar: 1.18, particles: 1.45, env: 1.25, clouds: 22, grass: 5200, fx: true, clearcoat: 1, lampLights: 6 },
+};
+const qualityPreset = () => QUALITY_PRESETS[quality] || QUALITY_PRESETS.alta;
 let quality = (() => { try { const q = localStorage.getItem(QUALITY_KEY); if (QUALITY_LEVELS.includes(q)) return q; } catch (e) {}
-  return innerWidth < 700 ? 'media' : 'alta'; })();
+  // Detección inicial: móvil Media, PC Alta. Ultra solo si la elige el usuario.
+  const mobile = innerWidth < 700 || ('ontouchstart' in window && innerWidth < 1024);
+  return mobile ? 'media' : 'alta'; })();
 let particleBudget = 1; // multiplicador de partículas según calidad
+let fpsValue = 0; // FPS medidos (medidor opcional y bajada automática)
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.6 : 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -132,6 +146,27 @@ renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87bfe8);
 scene.fog = new THREE.Fog(0xa8c8e8, 260, 900);
+// Mapa de entorno procedural (PMREM desde un degradado equirectangular):
+// da reflejos de cielo/tierra a coches, cristales y agua sin assets externos.
+const envState = { ready: false, intensity: 0.9 };
+try {
+  const ec = document.createElement('canvas'); ec.width = 512; ec.height = 256;
+  const eg = ec.getContext('2d');
+  const grad = eg.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#3f83cc'); grad.addColorStop(0.42, '#bcd9ee');
+  grad.addColorStop(0.52, '#f2d9ae'); grad.addColorStop(0.62, '#9a8468'); grad.addColorStop(1, '#5d4c36');
+  eg.fillStyle = grad; eg.fillRect(0, 0, 512, 256);
+  const sunG = eg.createRadialGradient(360, 92, 4, 360, 92, 90);
+  sunG.addColorStop(0, 'rgba(255,244,200,1)'); sunG.addColorStop(1, 'rgba(255,244,200,0)');
+  eg.fillStyle = sunG; eg.fillRect(0, 0, 512, 256);
+  const envTex = new THREE.CanvasTexture(ec);
+  envTex.mapping = THREE.EquirectangularReflectionMapping;
+  envTex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(envTex).texture;
+  envState.ready = true;
+  envTex.dispose(); pmrem.dispose();
+} catch (e) { /* sin entorno: los materiales siguen funcionando */ }
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 1900);
 camera.position.set(0, 30, 60);
 const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a7a5a, 0.85);
@@ -303,20 +338,68 @@ const TEX = {
   })(),
 };
 TEX.waterBump.colorSpace = THREE.NoColorSpace;
+// Relieve procedural (bump) para piedra, ladrillo, teja, asfalto y acera:
+// se genera como altura en grises y se reutiliza compartido.
+function bumpTex(kind, rx = 2, ry = 2) {
+  return canvasTex((g, w, h) => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    if (kind === 'stone' || kind === 'brick') {
+      const bh = kind === 'stone' ? 42 : 21, bw = kind === 'stone' ? 88 : 62;
+      for (let row = 0; row * bh < h; row++) {
+        const off = row % 2 ? bw / 2 : 0;
+        for (let x = -bw; x < w; x += bw) {
+          const v = 118 + Math.floor(srand() * 42);
+          g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + off + 2, row * bh + 2, bw - 4, bh - 4);
+        }
+      }
+      g.strokeStyle = '#383838'; g.lineWidth = 4;
+      for (let row = 0; row * bh <= h; row++) { g.beginPath(); g.moveTo(0, row * bh); g.lineTo(w, row * bh); g.stroke(); }
+    } else if (kind === 'roof') {
+      for (let x = 0; x < w; x += 32) {
+        const grad = g.createLinearGradient(x, 0, x + 32, 0);
+        grad.addColorStop(0, '#3a3a3a'); grad.addColorStop(0.45, '#d8d8d8'); grad.addColorStop(1, '#2e2e2e');
+        g.fillStyle = grad; g.fillRect(x, 0, 32, h);
+      }
+      g.fillStyle = 'rgba(40,40,40,.8)';
+      for (let y = 0; y < h; y += 42) g.fillRect(0, y, w, 5);
+    } else if (kind === 'sheet') {
+      for (let x = 0; x < w; x += 32) {
+        const grad = g.createLinearGradient(x, 0, x + 32, 0);
+        grad.addColorStop(0, '#404040'); grad.addColorStop(0.4, '#e8e8e8'); grad.addColorStop(1, '#333');
+        g.fillStyle = grad; g.fillRect(x, 0, 32, h);
+      }
+    } else { // asfalto / acera / enfoscado: grano y juntas
+      speckle(g, w, h, 3200, ['#555', '#aaa', '#777', '#c8c8c8'], 0.5, 2);
+      if (kind === 'sidewalk') {
+        g.strokeStyle = '#2c2c2c'; g.lineWidth = 6;
+        for (let i = 0; i <= 4; i++) {
+          g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, h); g.stroke();
+          g.beginPath(); g.moveTo(0, i * 64); g.lineTo(w, i * 64); g.stroke();
+        }
+      }
+    }
+  }, 256, 256, rx, ry);
+}
+const BUMP = {
+  facade: bumpTex('facade'), stone: bumpTex('stone'), brick: bumpTex('brick'),
+  roof: bumpTex('roof', 3, 2), asphalt: bumpTex('asphalt', 1, 1),
+  sidewalk: bumpTex('sidewalk', 1, 1), sheet: bumpTex('sheet', 6, 2),
+};
+for (const t of Object.values(BUMP)) t.colorSpace = THREE.NoColorSpace;
 const MAT = {
-  window: new THREE.MeshStandardMaterial({ color: 0x35506a, roughness: 0.12, metalness: 0.55, emissive: 0xffb45e, emissiveIntensity: 0 }),
+  window: new THREE.MeshPhysicalMaterial({ color: 0x35506a, roughness: 0.08, metalness: 0.35, clearcoat: 0.7, envMapIntensity: 1.2, emissive: 0xffb45e, emissiveIntensity: 0 }),
   door: new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.85, map: TEX.dirt }),
-  stone: new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 1, map: TEX.stone }),
-  stoneDark: new THREE.MeshStandardMaterial({ color: 0x8d7c62, roughness: 1, map: TEX.stone }),
-  white: new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.95, map: TEX.facade }),
-  roof: new THREE.MeshStandardMaterial({ color: 0xa8512f, roughness: 0.95, map: TEX.roof }),
-  roofDark: new THREE.MeshStandardMaterial({ color: 0x83402a, roughness: 0.95, map: TEX.roof }),
-  asphalt: new THREE.MeshStandardMaterial({ color: 0x42454c, roughness: 0.97, map: TEX.asphalt }),
-  sidewalk: new THREE.MeshStandardMaterial({ color: 0xbfb8a8, roughness: 1, map: TEX.sidewalk }),
+  stone: new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 0.96, map: TEX.stone, bumpMap: BUMP.stone, bumpScale: 0.9 }),
+  stoneDark: new THREE.MeshStandardMaterial({ color: 0x8d7c62, roughness: 0.97, map: TEX.stone, bumpMap: BUMP.stone, bumpScale: 0.9 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.94, map: TEX.facade, bumpMap: BUMP.facade, bumpScale: 0.35 }),
+  roof: new THREE.MeshStandardMaterial({ color: 0xa8512f, roughness: 0.92, map: TEX.roof, bumpMap: BUMP.roof, bumpScale: 1.1 }),
+  roofDark: new THREE.MeshStandardMaterial({ color: 0x83402a, roughness: 0.93, map: TEX.roof, bumpMap: BUMP.roof, bumpScale: 1.1 }),
+  asphalt: new THREE.MeshStandardMaterial({ color: 0x42454c, roughness: 0.94, map: TEX.asphalt, bumpMap: BUMP.asphalt, bumpScale: 0.55 }),
+  sidewalk: new THREE.MeshStandardMaterial({ color: 0xbfb8a8, roughness: 0.98, map: TEX.sidewalk, bumpMap: BUMP.sidewalk, bumpScale: 0.7 }),
   plazaPaving: new THREE.MeshStandardMaterial({ color: 0xd2bd96, roughness: 1, map: TEX.paving }),
   sand: new THREE.MeshStandardMaterial({ color: 0xdcc493, roughness: 1, map: TEX.dirt }),
   dirtRoad: new THREE.MeshStandardMaterial({ color: 0xa8895e, roughness: 1, map: TEX.dirt }),
-  water: new THREE.MeshStandardMaterial({ color: 0x2e7fa8, roughness: 0.08, metalness: 0.45, transparent: true, opacity: 0.88, bumpMap: TEX.waterBump, bumpScale: 0.6 }),
+  water: new THREE.MeshPhysicalMaterial({ color: 0x2e7fa8, roughness: 0.06, metalness: 0.1, clearcoat: 0.65, envMapIntensity: 1.5, transparent: true, opacity: 0.88, bumpMap: TEX.waterBump, bumpScale: 0.6 }),
   trunk: new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1, map: TEX.dirt }),
   leaf: new THREE.MeshStandardMaterial({ color: 0x4d7c3a, roughness: 1, flatShading: true }),
   pine: new THREE.MeshStandardMaterial({ color: 0x2f5d3a, roughness: 1, flatShading: true }),
@@ -324,14 +407,14 @@ const MAT = {
   peachLeaf: new THREE.MeshStandardMaterial({ color: 0x5d9440, roughness: 1, flatShading: true }),
   lampHead: new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffc37a, emissiveIntensity: 0 }),
   metal: new THREE.MeshStandardMaterial({ color: 0x555c66, roughness: 0.45, metalness: 0.7 }),
-  glass: new THREE.MeshStandardMaterial({ color: 0x1d2f42, roughness: 0.08, metalness: 0.65 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x1d2f42, roughness: 0.05, metalness: 0.25, clearcoat: 1, envMapIntensity: 1.6 }),
 };
 // Fachadas con textura compartida por color (pocos materiales, muchos edificios)
 const facadeMats = new Map();
 function facadeMat(color, brick = false) {
   const k = color + (brick ? '/b' : '/f');
   if (!facadeMats.has(k))
-    facadeMats.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.96, map: brick ? TEX.brick : TEX.facade }));
+    facadeMats.set(k, new THREE.MeshStandardMaterial({ color, roughness: 0.95, map: brick ? TEX.brick : TEX.facade, bumpMap: brick ? BUMP.brick : BUMP.facade, bumpScale: brick ? 0.8 : 0.35 }));
   return facadeMats.get(k);
 }
 // Material de suelo con repetición según el tamaño del tramo (asfalto, acera…)
@@ -341,6 +424,11 @@ function groundMat(base, rx, ry) {
     m.map = base.map.clone();
     m.map.repeat.set(Math.max(1, rx), Math.max(1, ry));
     m.map.needsUpdate = true;
+  }
+  if (base.bumpMap) {
+    m.bumpMap = base.bumpMap.clone();
+    m.bumpMap.repeat.set(Math.max(1, rx), Math.max(1, ry));
+    m.bumpMap.needsUpdate = true;
   }
   return m;
 }
@@ -1740,6 +1828,51 @@ buildInstanced('bench', roundedBox(2.2, 0.55, 0.7, mat(0x7a5230), 0, 0, 0, 0.16)
 buildInstanced('bin', new THREE.CylinderGeometry(0.58, 0.5, 1.3, 14), mat(0x2e6b46));
 buildInstanced('cone', new THREE.ConeGeometry(0.34, 0.8, 14), mat(0xe86a2a));
 buildInstanced('dash', new THREE.BoxGeometry(0.32, 0.05, 3.2), mat(0xf5f2e4));
+// Hierba instanciada que se mece con el cierzo (solo Media/Alta/Ultra; la
+// cantidad visible la manda el preset). Matas en huerta, olivares y orillas.
+const grassState = { mesh: null, total: 0 };
+{
+  const bladeGeo = new THREE.ConeGeometry(0.16, 0.85, 5);
+  bladeGeo.translate(0, 0.42, 0);
+  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x6f9a48, roughness: 1, flatShading: true });
+  const MAXG = 5200;
+  const im = new THREE.InstancedMesh(bladeGeo, bladeMat, MAXG);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const zones = [[190, 620, -40, 320], [-430, -120, 90, 360], [-520, -120, -420, -120], [-120, 220, 300, 520], [-470, -190, -730, -510]];
+  for (let i = 0; i < MAXG; i++) {
+    const zn = zones[i % zones.length];
+    const x = srange(zn[0], zn[1]), z = srange(zn[2], zn[3]);
+    e.set(srange(-0.14, 0.14), srand() * 6.28, srange(-0.14, 0.14)); q.setFromEuler(e);
+    v.set(x, groundHeight(x, z), z);
+    const k = srange(0.7, 1.7); sc.set(k, k * srange(0.8, 1.5), k);
+    m4.compose(v, q, sc); im.setMatrixAt(i, m4);
+    im.setColorAt(i, new THREE.Color().setHSL(0.26 + srand() * 0.05, 0.45, 0.3 + srand() * 0.18));
+  }
+  im.instanceMatrix.needsUpdate = true;
+  if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  im.receiveShadow = true; im.frustumCulled = false;
+  scene.add(im);
+  grassState.mesh = im; grassState.total = MAXG;
+}
+// Espuma en la orilla del embalse y al pie de la presa (anillos translúcidos)
+const foamMat = new THREE.MeshBasicMaterial({ color: 0xeaf6fb, transparent: true, opacity: 0.5, depthWrite: false });
+const foamMeshes = [];
+{
+  const ring = new THREE.Mesh(new THREE.RingGeometry(112, 118, 48), foamMat);
+  ring.rotation.x = -Math.PI / 2; ring.position.set(28, 0.42, 452); ring.scale.set(1.25, 0.82, 1);
+  scene.add(ring); foamMeshes.push(ring);
+  const damFoam = new THREE.Mesh(new THREE.PlaneGeometry(140, 5), foamMat);
+  damFoam.rotation.x = -Math.PI / 2; damFoam.rotation.z = 0.08; damFoam.position.set(28, 0.44, 370);
+  scene.add(damFoam); foamMeshes.push(damFoam);
+}
+// Luces puntuales de farola: pool pequeño que sigue al jugador de noche
+// (tiñen el suelo de verdad; la cantidad la manda el preset de calidad).
+const lampLightPool = [];
+let lampPoolT = 0, lampPoolCache = []; // reordenar farolas solo 2 veces/s
+for (let i = 0; i < 6; i++) {
+  const pl = new THREE.PointLight(0xffbe78, 0, 34, 1.8);
+  scene.add(pl); lampLightPool.push(pl);
+}
 // Cielo: sol, luna, estrellas y nubes
 const sunBall = new THREE.Mesh(new THREE.SphereGeometry(26, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false }));
 scene.add(sunBall);
@@ -2031,10 +2164,13 @@ function makeWheel(r = 0.37, width = 0.3) {
   rim.rotation.z = Math.PI / 2; g.add(rim);
   return g;
 }
+const paintMats = []; // pinturas registradas: el clearcoat sigue a la calidad
 function makeCar(color, { police = false, van = false, tractor = false } = {}) {
   const g = new THREE.Group();
-  const paint = new THREE.MeshStandardMaterial({ color: police ? 0xf4f6f8 : color, roughness: 0.32, metalness: 0.55 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.12, metalness: 0.6 });
+  const paint = new THREE.MeshPhysicalMaterial({ color: police ? 0xf4f6f8 : color, roughness: 0.28, metalness: 0.35,
+    clearcoat: qualityPreset().clearcoat, clearcoatRoughness: 0.18, envMapIntensity: 1.15 });
+  paintMats.push(paint);
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x18242f, roughness: 0.06, metalness: 0.25, clearcoat: 1, envMapIntensity: 1.6 });
   const L = tractor ? 4.4 : van ? 5.4 : 4.5, W = tractor ? 2.2 : 1.95;
   if (tractor) {
     g.add(roundedBox(2.0, 1.05, 2.3, paint, 0, 1.28, 0.9, 0.3)); // capó redondeado
@@ -3575,7 +3711,7 @@ function updateAmbientFx(dt) {
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
   leafT -= dt;
   if (leafT <= 0) {
-    leafT = quality === 'alta' ? 0.34 : 0.8;
+    leafT = quality === 'ultra' ? 0.22 : quality === 'alta' ? 0.34 : 0.8;
     if (quality !== 'baja' && state.time > 6.5 && state.time < 20.5) {
       const a = rand(0, Math.PI * 2), r = rand(6, 26);
       const x = px + Math.sin(a) * r, z = pz + Math.cos(a) * r;
@@ -3593,6 +3729,16 @@ function updateAmbientFx(dt) {
     chimneyT = 0.55;
     for (const [cx, cy, cz] of CHIMNEYS)
       if (dist2d(px, pz, cx, cz) < 190) spawnPuff(cx, cy, cz, 0xd8dee2, 1, 0.85, 3.2, 1.15, 0.15);
+  }
+  // Niebla suave sobre el embalse al amanecer y polvo dorado en la huerta
+  // al atardecer: partículas baratas, solo Media en adelante.
+  if (quality !== 'baja') {
+    const dawn = state.time > 6 && state.time < 9.5;
+    const dusk = state.time > 18.5 && state.time < 21;
+    if (dawn && dist2d(px, pz, 28, 452) < 240 && Math.random() < dt * 2.2)
+      spawnPuff(rand(-70, 130), rand(1, 3.4), rand(380, 520), 0xe8f0f4, 1, 5.5, 5, 0.16, 6);
+    if (dusk && px > 170 && px < 640 && pz > -60 && pz < 340 && Math.random() < dt * 3)
+      spawnPuff(px + rand(-24, 24), rand(0.6, 2.6), pz + rand(-24, 24), 0xffd9a0, 1, 1.5, 2.6, 0.3, 3);
   }
 }
 
@@ -5146,24 +5292,64 @@ function showPauseSection(which) {
   if (which === 'quality') applyQuality();
 }
 function applyQuality() {
-  const q = quality;
-  particleBudget = (q === 'alta' ? 1 : q === 'media' ? 0.65 : 0.35) * (settings.battery ? 0.45 : 1);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'alta' ? (innerWidth < 700 ? 1.7 : 2) : q === 'media' ? 1.35 : 1));
-  const shadowSize = q === 'alta' ? 2048 : q === 'media' ? 1536 : 1024;
-  if (sun.shadow.mapSize.x !== shadowSize) {
-    sun.shadow.mapSize.set(shadowSize, shadowSize);
+  const q = quality, P = qualityPreset();
+  particleBudget = P.particles * (settings.battery ? 0.45 : 1);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, P.pixelRatio));
+  if (sun.shadow.mapSize.x !== P.shadow) {
+    sun.shadow.mapSize.set(P.shadow, P.shadow);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
-  sun.shadow.radius = q === 'baja' ? 2 : 4;
-  for (const c of clouds) c.visible = q !== 'baja';
+  const sd = P.shadowDist;
+  sun.shadow.camera.left = -sd; sun.shadow.camera.right = sd;
+  sun.shadow.camera.top = sd; sun.shadow.camera.bottom = -sd;
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.radius = q === 'baja' ? 2 : q === 'ultra' ? 6 : 4;
+  clouds.forEach((c, i) => { c.visible = i < P.clouds; });
+  if (grassState.mesh) {
+    grassState.mesh.count = Math.min(grassState.total, P.grass);
+    grassState.mesh.visible = P.grass > 0;
+  }
+  envState.intensity = P.env;
+  // Reflejos de entorno y clearcoat según nivel (materiales ya creados)
+  scene.traverse(o => {
+    const m = o.material;
+    if (m && 'envMapIntensity' in m && m !== MAT.water && m !== MAT.glass && m !== MAT.window)
+      m.envMapIntensity = P.env;
+  });
+  for (const pm of paintMats) { pm.clearcoat = P.clearcoat; pm.envMapIntensity = 0.35 + P.env; }
+  MAT.water.envMapIntensity = 0.4 + P.env * 1.1;
+  MAT.glass.envMapIntensity = 0.4 + P.env * 1.2;
+  MAT.window.envMapIntensity = 0.3 + P.env;
+  const maxAniso = renderer.capabilities && renderer.capabilities.getMaxAnisotropy
+    ? renderer.capabilities.getMaxAnisotropy() : 4;
+  for (const t of Object.values(TEX)) if (t && 'anisotropy' in t) t.anisotropy = Math.min(maxAniso, q === 'ultra' ? 16 : q === 'alta' ? 8 : 4);
+  updateFxOverlay(0);
   const b = $('btn-quality');
-  if (b) b.textContent = '🎨 Gráficos: ' + (q === 'alta' ? 'Alta' : q === 'media' ? 'Media' : 'Baja');
+  if (b) b.textContent = '🎨 Gráficos: ' + P.label;
+  const d = $('quality-desc');
+  if (d) d.textContent = `${P.label}: ${P.desc}. Resolución ×${P.pixelRatio}, sombras ${P.shadow}px a ${P.shadowDist} m, ` +
+    `partículas ${Math.round(P.particles * 100)} %, reflejos ${Math.round(P.env * 100)} %, hierba ${P.grass} matas` +
+    `${P.fx ? ', efectos de cámara' : ''}. Ultra solo si la eliges tú; si el FPS cae, baja sola un escalón.`;
   try { localStorage.setItem(QUALITY_KEY, q); } catch (e) {}
+}
+// Viñeta + color cinematográfico + desenfoque de velocidad simulado:
+// overlay CSS (sin postproceso pesado); solo Alta/Ultra y si no está desactivado.
+let fxSpeed = 0;
+function updateFxOverlay(speedFrac = fxSpeed) {
+  fxSpeed = speedFrac;
+  const el = $('vignette'); if (!el) return;
+  const on = settings.fx && qualityPreset().fx && !settings.reduceMotion;
+  const dialogBoost = state.missionBoxOpen || introActive() ? 0.12 : 0; // «profundidad de campo» simulada en diálogos
+  const v = on ? 0.34 + clamp(speedFrac, 0, 1) * 0.3 + dialogBoost : 0.16;
+  el.style.background =
+    `radial-gradient(ellipse at center, transparent ${Math.round(68 - v * 26)}%, rgba(10,8,18,${v.toFixed(2)}) 100%)` +
+    (on ? ', linear-gradient(rgba(255,176,92,0.05), rgba(38,52,96,0.07))' : '');
+  el.style.filter = on && speedFrac > 0.72 ? 'blur(0.6px)' : '';
 }
 function cycleQuality() {
   quality = QUALITY_LEVELS[(QUALITY_LEVELS.indexOf(quality) + 1) % QUALITY_LEVELS.length];
   applyQuality();
-  toast('🎨 Calidad gráfica: ' + quality + (quality === 'baja' ? ' (máxima fluidez)' : ''), 2.4);
+  toast('🎨 Calidad gráfica: ' + qualityPreset().label + ' — ' + qualityPreset().desc, 2.6);
 }
 function syncPauseSound() {
   const b = $('btn-pause-sound');
@@ -5218,6 +5404,8 @@ $('btn-settings-back').onclick = () => showPauseSection('menu');
   $('btn-set-contrast').onclick = flip('contrast', v => '◐ Contraste HUD: ' + (v ? 'alto' : 'normal'));
   $('btn-set-motion').onclick = flip('reduceMotion', v => '🌀 Reducir movimiento: ' + (v ? 'sí' : 'no'));
   $('btn-set-battery').onclick = flip('battery', v => '🔋 Ahorro de batería: ' + (v ? 'sí (30 fps, menos partículas)' : 'no'));
+  const fxBtn = $('btn-set-fx'); if (fxBtn) fxBtn.onclick = () => { settings.fx = !settings.fx; saveSettings(); applySettings(); updateFxOverlay(); toast('🎬 Efectos de cámara: ' + (settings.fx ? 'sí (Alta/Ultra)' : 'no'), 2); };
+  const fpsBtn = $('btn-set-fps'); if (fpsBtn) fpsBtn.onclick = () => { settings.fpsMeter = !settings.fpsMeter; saveSettings(); applySettings(); syncFpsMeter(); toast('📈 Medidor FPS: ' + (settings.fpsMeter ? 'sí' : 'no'), 2); };
   const cycle = (key, vals, msg) => () => {
     const i = vals.indexOf(settings[key]);
     settings[key] = vals[(i + 1) % vals.length];
@@ -6646,7 +6834,9 @@ function updateSky(dt) {
   cloudMat.color.setHex(0xffffff).lerp(new THREE.Color(0xffc9a3), duskF * 0.8).lerp(new THREE.Color(0x2a3448), clamp(-elev, 0, 1) * 0.85);
   cloudMat.emissiveIntensity = 0.04 + dayF * 0.1;
   scene.fog.color.copy(tmpColor).lerp(fogDay, dayF * 0.4);
-  scene.fog.near = 200 + dayF * 90; scene.fog.far = 620 + dayF * 330;
+  scene.fog.near = (200 + dayF * 90) * qualityPreset().fogFar; scene.fog.far = (620 + dayF * 330) * qualityPreset().fogFar;
+  hemi.color.setHex(0xcfe8ff).lerp(new THREE.Color(0xffb37a), duskF * 0.55).lerp(new THREE.Color(0x33415e), clamp(-elev, 0, 1) * 0.7);
+  hemi.groundColor.setHex(0x8a7a5a).lerp(new THREE.Color(0x1c1a24), clamp(-elev, 0, 1) * 0.75);
   sunBall.position.set(px + Math.cos(ang) * 950, elev * 760, pz - 420);
   sunGlow.position.copy(sunBall.position);
   sunGlow.material.opacity = clamp(elev + 0.25, 0, 1) * (0.55 + duskF * 0.45);
@@ -6660,6 +6850,30 @@ function updateSky(dt) {
   MAT.water.color.setHex(0x2e7fa8).lerp(new THREE.Color(0xd97b4a), duskF * 0.35).lerp(new THREE.Color(0x14283e), clamp(-elev, 0, 1) * 0.7);
   MAT.window.emissiveIntensity = night * 0.85;
   plazaLight.intensity = night * 260;
+  // Farolas cercanas con luz real (pool según calidad): tiñen el suelo
+  {
+    const want = qualityPreset().lampLights;
+    lampPoolT -= dt;
+    if (lampPoolT <= 0) {
+      lampPoolT = 0.5;
+      lampPoolCache = night > 0.05 && want > 0
+        ? instanced.lampGlow.map(l => ({ l, d: dist2d(px, pz, l.x, l.z) })).sort((a, b) => a.d - b.d).slice(0, want)
+        : [];
+    }
+    const near = lampPoolCache;
+    lampLightPool.forEach((pl, i) => {
+      const hit = near[i];
+      if (hit && hit.d < 95) { pl.position.set(hit.l.x, 5.2, hit.l.z); pl.intensity = night * 95; }
+      else pl.intensity = 0;
+    });
+  }
+  // Hierba meciéndose con el cierzo (rotación barata del conjunto instanciado)
+  if (grassState.mesh && grassState.mesh.visible && (quality === 'alta' || quality === 'ultra')) {
+    const tNow = performance.now() * 0.001;
+    grassState.mesh.rotation.z = Math.sin(tNow * 1.7) * 0.006;
+    grassState.mesh.rotation.x = Math.cos(tNow * 1.3) * 0.004;
+  }
+  foamMat.opacity = 0.32 + Math.sin(performance.now() * 0.0016) * 0.16 + duskF * 0.1;
   if (christmasLights) christmasLights.material.opacity = 0.18 + night * 0.82;
   for (const car of cars) {
     car.headMat.emissiveIntensity = night * 2.4;
@@ -7368,7 +7582,11 @@ $('btn-play').onclick = () => startGame(false);
     btn.onclick = () => startGame(true);
   }
 }
-applyQuality(); applySettings();
+function syncFpsMeter() {
+  const el = $('fps-meter');
+  if (el) el.classList.toggle('hidden', !settings.fpsMeter);
+}
+applyQuality(); applySettings(); syncFpsMeter();
 let lastT = performance.now(), hudT = 0, saveT = 0;
 let fpsAcc = 0, fpsFrames = 0, fpsT = 0; // bajada automática si el FPS cae
 let batterySkip = false;
@@ -7385,6 +7603,11 @@ requestAnimationFrame(animate);
   lastT = now;
   if (state.playing && !state.paused) {
     fpsAcc += rawDt; fpsFrames++; fpsT += rawDt;
+    if (fpsT > 0.5) fpsValue = Math.round(fpsFrames / Math.max(0.001, fpsAcc));
+    if (settings.fpsMeter && fpsT > 0.5) {
+      const el = $('fps-meter');
+      if (el) el.textContent = `📈 ${fpsValue} fps · ${qualityPreset().label}`;
+    }
     if (fpsT > 4) {
       const avg = fpsAcc / Math.max(1, fpsFrames);
       if (avg > 1 / 34 && quality !== 'baja') { // va justo: baja un escalón solo
@@ -7445,7 +7668,10 @@ requestAnimationFrame(animate);
   }
   updateSky(state.playing && !state.paused ? dt : dt * 0.25);
   if (state.playing && !state.paused) updateCrimeProps(dt, t); // tras el cielo: alarma/sirena mandan sobre los faros
-  if (state.playing) updateCamera(dt);
+  if (state.playing) {
+    updateCamera(dt);
+    updateFxOverlay(state.inCar ? clamp(Math.abs(state.inCar.speed) / 38, 0, 1) : 0);
+  }
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
@@ -7476,6 +7702,9 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   toggleMissionBox, objectiveToast, renderProgress, showPauseSection, togglePause,
   cycleRadio, RADIO_STATIONS, updateLiving, routineSpot, dogs, kidPeds, seatedPeds, birds, bus,
   applyQuality, cycleQuality, get quality() { return quality; }, spawnPuff, TEX, MAT, lampGlowMat,
+  QUALITY_LEVELS, QUALITY_PRESETS, qualityPreset, envState, BUMP, paintMats, grassState, foamMeshes,
+  lampLightPool, updateFxOverlay, syncFpsMeter, get fpsValue() { return fpsValue; },
+  setQuality: q => { if (QUALITY_LEVELS.includes(q)) { quality = q; applyQuality(); } },
   get calandinaTruck() { return calandinaTruck; },
   settings, saveSettings, applySettings, vibrate, facingScore, updateActionHighlight,
   cameraSafeDist, cameraBlockedAt, updateCamera, pollGamepad, padVec, padBtn,
