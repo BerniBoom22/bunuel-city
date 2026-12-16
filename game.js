@@ -74,7 +74,7 @@ const state = {
   heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
   mohamedDone: false, // escena inicial del cigarro ya superada
   job: null, jobCd: 0, calibCd: 0, // turno repetible en La Calandina y minijuego de calibrado
-  calandinaPermits: { lab: false, torba: false, calibrate: false, job: false, load: false }, // permisos por actividad de Don Manolito: duran una visita
+  calandinaPermits: { lab: false, torba: false, vulca: false, calibrate: false, job: false, load: false }, // permisos por actividad de Don Manolito: duran una visita
   missionBoxOpen: false, lastDialog: null, dialogForce: false, // objetivo/diálogo ocultos por defecto; 📜/J los despliega
   eyes: new Set(), photos: new Set(), playTime: 0, // coleccionables y progreso
   radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0, museumVisits: 0, cinemaSeen: false,
@@ -547,6 +547,7 @@ const POIS = [
   { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
   { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas, la línea de calibrado y la enorme TORBA. Manda Don Manolito, encargado supremo: para trabajar aquí hay que pedirle permiso con respeto.' },
   { x: 226, z: 380, r: 36, name: 'La TORBA', desc: 'La tolva enorme de La Calandina, con su rótulo gigante: recibe las cajas de melocotones y los deja caer rodando hacia la línea de calibrado. No se toca sin permiso de Don Manolito.' },
+  { x: 250, z: 380, r: 30, name: 'VULCAPALOTS · Don Juanito 🦸', desc: 'La máquina que vuelca las cajas de melocotones sobre la cinta, justo antes de la calibradora. La vigila Don Juanito, encargado del melocotón, vestido de superhéroe. Para usarla, permiso de Don Manolito.' },
   { x: 176, z: 366, r: 30, name: 'Laboratorio · El Cristalero 🔬', desc: 'El laboratorio de La Calandina: vasos de precipitados, matraces burbujeantes y cristales minerales de colores en vitrinas. El Cristalero mezcla química de laboratorio escolar y te enseña a cristalizar sales. Para trabajar dentro, permiso de Don Manolito.' },
   { x: 96, z: 48, r: 34, name: 'Tu casa 🏠', desc: 'Tu casa en la calle Virgen del Campo de Calanda: entra, duerme para guardar partida y deja el coche en el garaje, que queda guardado entre sesiones.' },
   { x: -330, z: -620, r: 88, name: 'Andorra (Teruel) ⛏️', desc: 'Pueblo minero del Bajo Aragón, de la Ruta del Tambor y el Bombo: iglesia de la Natividad, Museo Minero MWINAS y la memoria del carbón. Y no, no es el país de los Pirineos.' },
@@ -561,7 +562,7 @@ const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424
   gate: { x: 338, z: 365 }, scale: { x: 326, z: 365 }, office: { x: 316, z: 344 },
   dock: { x: 222, z: 365 }, line: { x: 258, z: 392 }, load: { x: 305, z: 376 },
   pallet: { x: 210, z: 374 }, lab: { x: 176, z: 366, door: { x: 188, z: 366 }, bench: { x: 171, z: 370 } }, manolito: { x: 326, z: 359 }, // frente al spawnpoint de la etiqueta (330,365), junto a la báscula y fuera del vial
-  torba: { x: 226, z: 380, ix: 226, iz: 389 } };
+  torba: { x: 226, z: 380, ix: 226, iz: 389 }, vulca: { x: 250, z: 380, ix: 250, iz: 390 }, juanito: { x: 241, z: 390 } };
 const inCalandina = (x, z, m = 0) => x > CALANDINA.minX - m && x < CALANDINA.maxX + m && z > CALANDINA.minZ - m && z < CALANDINA.maxZ + m;
 // Alcañiz: pueblo vecino pequeño al noreste, famoso aquí por sus 3 kebabs
 const ALCANIZ = { cx: 800, cz: -10, plaza: { x: 800, z: -6 } };
@@ -2160,7 +2161,8 @@ for (let i = 0; i < 8; i++) scene.add(box(1.3, 0.9, 1.3, mat(0x5a6e3a), -164 + (
 // Naves enormes, muelles, báscula, cámaras, línea de calibrado, carretillas,
 // camiones frigoríficos y trabajadores con chaleco. Al sureste, junto a la
 // A-226, sin tapar ningún lugar clave del pueblo.
-const forklifts = [], beltPeaches = [], torbaPeaches = [];
+const forklifts = [], beltPeaches = [], torbaPeaches = [], vulcaPeaches = [];
+let donPatricio = null, donGitano = null, donJuanito = null, vulcaCrate = null, vulcaCd = 0, vulcaAnimT = 0;
 let manolito = null, calandinaBoss = null; // Don Manolito manda; el encargado le rinde cuentas
 let calandinaTruck = null, calibZoneMat = null;
 const CALANDINA_SPOTS = [[222, 364], [258, 394], [305, 376], [316, 352], [205, 372], [308, 358], [228, 402], [286, 402]];
@@ -2193,9 +2195,9 @@ function industrialShed(cx, cz, w, d, h, label, sub, wallColor = 0xdfe5e8) {
   addCollider(cx, cz, w / 2 + 0.3, d / 2 + 0.3);
   return g;
 }
-function makeForklift() {
+function makeForklift(color = 0xf2a007) {
   const g = new THREE.Group();
-  const body = mat(0xf2a007, 0.5); // amarillo carretilla de toda la vida
+  const body = mat(color, 0.5); // color propio de cada carretillero
   g.add(roundedBox(1.25, 0.85, 2.3, body, 0, 0.75, -0.25, 0.24));
   g.add(roundedBox(1.15, 0.55, 0.95, mat(0x2b2f36, 0.6), 0, 1.38, -0.78, 0.2)); // contrapeso/asiento
   for (const sx of [-0.55, 0.55]) for (const sz of [-0.95, 0.35])
@@ -2358,6 +2360,60 @@ function makeTruck(label = 'LA CALANDINA') {
       }
       addCollider(TX, TZ, 5.9, 5.9);
     }
+
+    // LA VULCAPALOTS: máquina que vuelca las cajas de melocotones sobre la
+    // cinta, justo ANTES de la calibradora (entre la TORBA y el calibrado).
+    // Pórtico con brazos hidráulicos y caja basculante con rótulo gigante.
+    {
+      const VX = CALANDINA.vulca.x, VZ = CALANDINA.vulca.z;
+      const frame = mat(0x274156, 0.45), accent = mat(0xd94f6a, 0.5), darkSteel = mat(0x3a3f46, 0.5);
+      for (const sx of [-5.2, 5.2]) for (const sz of [-5.6, 5.6]) {
+        scene.add(box(0.85, 7.6, 0.85, frame, VX + sx, 3.8, VZ + sz));
+        scene.add(box(1.7, 0.5, 1.7, MAT.stoneDark, VX + sx, 0.25, VZ + sz, false));
+        addCollider(VX + sx, VZ + sz, 0.7, 0.7);
+      }
+      for (const sz of [-5.6, 5.6]) scene.add(box(11.6, 0.9, 0.9, frame, VX, 7.6, VZ + sz));
+      for (const sx of [-5.2, 5.2]) scene.add(box(0.9, 0.9, 12.1, frame, VX + sx, 7.6, VZ));
+      scene.add(box(11.6, 0.55, 3.2, accent, VX, 8.35, VZ, false)); // travesaño superior
+      // Brazos hidráulicos laterales que empujan la caja basculante
+      for (const sx of [-4.4, 4.4]) {
+        const arm = cyl(0.3, 0.38, 4.6, mat(0xb9c0c8, 0.3), VX + sx, 4.9, VZ, 12);
+        arm.rotation.z = sx < 0 ? 0.5 : -0.5; scene.add(arm);
+        const ram = cyl(0.18, 0.18, 3.2, mat(0xf2c230, 0.4), VX + sx * 0.82, 5.9, VZ, 10);
+        ram.rotation.z = sx < 0 ? 0.5 : -0.5; scene.add(ram);
+        const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.16, 8, 20), darkSteel);
+        wheel.position.set(VX + sx, 6.4, VZ); wheel.rotation.y = Math.PI / 2; wheel.castShadow = true; scene.add(wheel);
+      }
+      // Caja basculante sobre la cinta: pivota y vuelca los melocotones
+      vulcaCrate = new THREE.Group(); vulcaCrate.position.set(VX, 4.7, VZ); scene.add(vulcaCrate);
+      vulcaCrate.add(roundedBox(4.6, 1.7, 3.6, mat(0x2a7f62, 0.75), 0, 0.85, 0, 0.14));
+      vulcaCrate.add(box(4.85, 0.35, 3.85, mat(0x14532d, 0.7), 0, 1.78, 0, false));
+      for (let i = 0; i < 12; i++) {
+        const pk = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10),
+          mat([0xf59b4c, 0xf7b267, 0xe86a4c, 0xf2c14e][i % 4], 0.55));
+        pk.position.set(-1.7 + (i % 4) * 1.13, 1.95, -1.05 + Math.floor(i / 4) * 1.05);
+        pk.castShadow = true; vulcaCrate.add(pk);
+      }
+      for (const sx of [-2.5, 2.5]) vulcaCrate.add(cyl(0.16, 0.16, 1.4, darkSteel, sx, 0.4, 0, 8));
+      // Melocotones que caen al volcar (ocultos hasta la animación)
+      for (let i = 0; i < 12; i++) {
+        const pk = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 10),
+          mat([0xf59b4c, 0xf7b267, 0xe86a4c, 0xf2c14e][i % 4], 0.55));
+        pk.castShadow = true; pk.visible = false; scene.add(pk);
+        vulcaPeaches.push(pk);
+      }
+      // Rótulo gigante VULCAPALOTS mirando al sur y al norte
+      const vs = sign('VULCAPALOTS', 12.5, 2.7,
+        { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 150px Arial,sans-serif', w: 1400, h: 300 });
+      vs.position.set(VX, 6.55, VZ + 6.15); scene.add(vs);
+      const vs2 = vs.clone(); vs2.position.z = VZ - 6.15; vs2.rotation.y = Math.PI; scene.add(vs2);
+      const vsub = sign('VUELCA LA FRUTA EN LA CALIBRADORA', 10.5, 1.35,
+        { bg: '#d94f6a', fg: '#ffffff', border: '#ffffff', font: 'bold 62px Arial,sans-serif', w: 1400, h: 180 });
+      vsub.position.set(VX, 4.85, VZ + 6.0); scene.add(vsub);
+      // Caja de espera en el suelo, lista para el siguiente vuelco
+      scene.add(box(2.5, 0.24, 2.1, mat(0xb08954), VX + 7.6, 0.32, VZ + 4.6, false));
+      scene.add(box(2.4, 1.1, 2.0, mat(0x2a7f62, 0.8), VX + 7.6, 0.98, VZ + 4.6));
+    }
     scene.add(box(9, 4.6, 5.4, mat(0x2a7f62, 0.5), 282, 2.3, 380)); addCollider(282, 380, 4.8, 3);
     const cs = sign('CALIBRADORA', 8, 1.7, { bg: '#0e3d21', fg: '#ffd166', border: '#ffd166', font: 'bold 76px Arial,sans-serif' });
     cs.position.set(282, 5.6, 382.85); scene.add(cs);
@@ -2467,8 +2523,14 @@ function makeTruck(label = 'LA CALANDINA') {
     [[196, 376], [220, 376], [220, 364], [206, 364], [196, 368]],
     [[318, 380], [302, 372], [318, 360], [332, 374], [326, 384]],
   ];
+  const FORKLIFT_DRIVERS = [ // carretilleros con nombre propio y carretilla distinguible
+    { key: 'patricio', name: 'Don Patricio', color: 0xf2a007, shirt: 0x457b9d, pants: 0x33415c, skin: 0xd99e72, hair: 0x8a8a8a, hat: 0xf2c230 },
+    { key: 'gitano', name: 'Don Gitano', color: 0x8e44ad, shirt: 0x2b2f36, pants: 0x222831, skin: 0xc98a5e, hair: 0x1a1410, hat: null },
+    null,
+  ];
   forkRoutes.forEach((route, i) => {
-    const f = makeForklift();
+    const drv = FORKLIFT_DRIVERS[i];
+    const f = makeForklift(drv ? drv.color : 0xf2a007);
     if (i < 2) { // palet con cajas en las horquillas
       f.carriage.add(box(2.0, 0.2, 1.7, mat(0xb08954), 0, -0.28, 0.75));
       f.carriage.add(box(1.9, 0.75, 1.6, mat(0x2a7f62, 0.8), 0, 0.2, 0.75));
@@ -2481,7 +2543,31 @@ function makeTruck(label = 'LA CALANDINA') {
     const [x, z] = route[0];
     f.group.position.set(x, 0.2, z);
     scene.add(f.group);
-    forklifts.push({ ...f, x, z, heading: 0, route, wp: 1, pause: i * 2.5, phase: i * 2.1 });
+    const entry = { ...f, x, z, heading: 0, route, wp: 1, pause: i * 2.5, phase: i * 2.1,
+      driver: null, driverName: drv ? drv.name : null, greetCd: 0, honkCd: 0, talkIdx: 0 };
+    if (drv) { // conductor sentado, nombre sobre la carretilla y rótulo lateral
+      const dp = makePerson({ skin: drv.skin, shirt: drv.shirt, pants: drv.pants, hair: drv.hair, hat: drv.hat });
+      dp.group.position.set(0, 0.62, -0.62);
+      dp.legL.rotation.x = -1.25; dp.legR.rotation.x = -1.25; // piernas dobladas en el asiento
+      dp.armL.rotation.x = -0.85; dp.armR.rotation.x = -0.85; // manos al volante
+      f.group.add(dp.group);
+      const bubble = makeBubble(); bubble.position.y = 4.35; f.group.add(bubble);
+      const ns = nameSprite([drv.name, 'CARRETILLERO'], 2.9); ns.position.y = 3.85; f.group.add(ns);
+      for (const sx of [-1, 1]) {
+        const plate = sign(drv.name.toUpperCase(), 2.1, 0.55,
+          { bg: '#101418', fg: '#ffd166', border: '#ffd166', font: 'bold 64px Arial,sans-serif' });
+        plate.position.set(sx * 0.68, 0.85, -0.25); plate.rotation.y = sx * Math.PI / 2; f.group.add(plate);
+      }
+      if (drv.key === 'gitano') { // calabaza de Halloween en el tejadillo, todo el año
+        const pump = blob(0.34, mat(0xe8761e, 0.7), 0.42, 3.18, -0.95, 1, 0.88, 1);
+        f.group.add(pump);
+        f.group.add(cyl(0.05, 0.07, 0.22, mat(0x2a5d34, 0.8), 0.42, 3.52, -0.95, 7));
+        for (const ex of [-0.13, 0.13]) f.group.add(blob(0.055, mat(0x1a1410, 0.4), 0.42 + ex, 3.24, -0.64, 1, 1.2, 0.5));
+      }
+      entry.driver = { ...dp, bubble, shoutT: 0, isForkliftDriver: true, key: drv.key, name: drv.name };
+      if (drv.key === 'patricio') donPatricio = entry; else donGitano = entry;
+    }
+    forklifts.push(entry);
   });
   // Camión frigorífico que entra, pesa, carga y sale en bucle
   {
@@ -2789,6 +2875,36 @@ function nameSprite(lines, scale = 2.6) {
     isWorker: true, isSindrome: true, greetCd: 0, chatCd: 5, followT: 0,
     x: 300, z: 372, tx: 258, tz: 394, heading: -Math.PI / 2, speed: 1.65, wait: 0, scared: 0, fallen: 0 };
   peds.push(donSindrome);
+  // DON JUANITO, encargado del melocotón: superhéroe de la sección, con
+  // capa, antifaz y emblema de melocotón. Vigila la VULCAPALOTS y la
+  // calibradora; rinde cuentas a Don Manolito, como todo el mundo.
+  const jp = makePerson({ skin: 0xe8b48c, shirt: 0x2745a8, pants: 0x2745a8, hair: 0x2a1c10 });
+  // Emblema de melocotón en el pecho
+  const emblem = cyl(0.21, 0.21, 0.07, mat(0xffd166, 0.5), 0, 0.52, 0.27, 20);
+  emblem.rotation.x = Math.PI / 2; jp.hips.add(emblem);
+  jp.hips.add(blob(0.13, mat(0xf59b4c, 0.55), 0, 0.52, 0.32, 1, 1, 0.55));
+  jp.hips.add(blob(0.06, mat(0x2a7f62, 0.7), 0.05, 0.66, 0.32, 1.4, 0.5, 0.5)); // hojita
+  jp.hips.add(box(0.62, 0.16, 0.5, mat(0xffd166, 0.6), 0, -0.02, 0, false)); // cinturón dorado
+  for (const leg of [jp.legL, jp.legR]) leg.add(roundedBox(0.24, 0.42, 0.42, mat(0xb23a48, 0.65), 0, -0.78, 0.05, 0.07)); // botas rojas
+  for (const arm of [jp.armL, jp.armR]) arm.add(blob(0.115, mat(0xb23a48, 0.65), 0, -0.72, 0, 0.95, 1.15, 1)); // guantes rojos
+  // Antifaz de superhéroe
+  const mask = roundedBox(0.56, 0.19, 0.16, mat(0xb23a48, 0.65), 0, 0.27, 0.22, 0.07);
+  jp.headG.add(mask);
+  for (const sd of [-1, 1]) jp.headG.add(blob(0.038, mat(0xffffff, 0.3), sd * 0.1, 0.27, 0.3, 1, 1.25, 0.5));
+  // Capa roja que ondea (se anima en updateCalandina)
+  const cape = new THREE.Group(); cape.position.set(0, 0.78, -0.24); jp.hips.add(cape);
+  const capeMesh = roundedBox(0.78, 1.55, 0.07, mat(0xb23a48, 0.85), 0, -0.78, -0.1, 0.05);
+  capeMesh.rotation.x = 0.14; cape.add(capeMesh);
+  jp.group.add(nameSprite(['Don Juanito', 'ENCARGADO DEL MELOCOTÓN 🦸'], 3.2));
+  jp.group.position.set(CALANDINA.juanito.x, 0.2, CALANDINA.juanito.z);
+  jp.group.rotation.y = Math.PI; // mirando al norte, hacia la VULCAPALOTS y la cinta
+  scene.add(jp.group);
+  const jbub = makeBubble(); jp.group.add(jbub);
+  donJuanito = { ...jp, bubble: jbub, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    isWorker: true, isJuanito: true, stationary: true, homeHeading: Math.PI, greetCd: 0, cape, talkIdx: 0,
+    x: CALANDINA.juanito.x, z: CALANDINA.juanito.z, tx: CALANDINA.juanito.x, tz: CALANDINA.juanito.z,
+    heading: Math.PI, speed: 0, wait: 999, scared: 0, fallen: 0 };
+  peds.push(donJuanito);
 }
 const SINDROME_SPOTS = [[222, 364], [258, 394], [305, 376], [316, 352], [205, 372], [308, 358],
   [228, 402], [286, 402], [196, 366], [226, 392], [330, 368], [272, 360]];
@@ -2851,6 +2967,62 @@ function talkSindrome() {
   if (donSindrome) { shout(donSindrome, q, 3.4); donSindrome.chatCd = rand(14, 24); }
   toast(`🤔 Don Síndrome pregunta: «${q}»`, 4.2);
   sfx.shout();
+  return true;
+}
+
+const PATRICIO_LINES = [
+  'Treinta años de carretilla y ni un palet caído. Bueno, uno. En el 98.',
+  'Ojo al girar en el muelle, que la horquilla no perdona.',
+  'La carretilla y yo nos entendemos sin hablar. Casi.',
+  'Palet bien centrado, melocotón contento. Esa es la ley.',
+  'Con permiso de Don Manolito, se mueve hasta la TORBA.',
+];
+const GITANO_LINES = [
+  '¡Mañana es Halloween, mi día favorito del año! 🎃',
+  'Mañana es Halloween. Ya tengo la calabaza en la carretilla, ¿la ves? 🎃',
+  '¿Disfraz? Yo mañana de carretillero fantasma. Halloween es mi día. 🎃',
+  'Mañana es Halloween, mi día favorito. Hoy a mover palets, mañana a pedir caramelos. 🎃',
+];
+const JUANITO_LINES = [
+  '¡Ningún melocotón caerá mientras yo vigile la calibradora!',
+  'La VULCAPALOTS vuelca la caja, la cinta la lleva y la calibradora decide su destino. ¡Así de heroico!',
+  'El melocotón tardío se embolsa en el árbol… ¡y yo lo protejo hasta la caja!',
+  'Con permiso de Don Manolito, ¡a calibrar! Sin permiso, ni mi capa se mueve.',
+  'Calibre 24-26: el tamaño de los héroes. Ni grande ni pequeño: perfecto.',
+];
+function talkForkliftDriver(f) {
+  if (!f || !f.driver) return false;
+  const lines = f.driver.key === 'gitano' ? GITANO_LINES : PATRICIO_LINES;
+  const line = lines[f.talkIdx++ % lines.length];
+  shout(f.driver, line, 3.4);
+  toast(`${f.driver.key === 'gitano' ? '🎃' : '🚜'} ${f.driverName}: «${line}»`, 4.2);
+  f.greetCd = 25;
+  sfx.shout();
+  return true;
+}
+function talkJuanito() {
+  if (!donJuanito) return false;
+  const line = JUANITO_LINES[donJuanito.talkIdx++ % JUANITO_LINES.length];
+  shout(donJuanito, '¡A calibrar! 🦸', 2.2);
+  toast(`🦸 Don Juanito: «${line}»`, 4.4);
+  sfx.shout();
+  return true;
+}
+// Usar la VULCAPALOTS: vuelca una caja sobre la cinta, antes de calibrar
+function useVulca() {
+  if (!hasPermit('vulca'))
+    return denyCalandinaActivity('usar la VULCAPALOTS', '¡La VULCAPALOTS no se toca sin permiso!', 'vulca');
+  if (vulcaAnimT > 0) { toast('🍑 La VULCAPALOTS ya está volcando una caja…'); return true; }
+  vulcaAnimT = 2.6;
+  sfx.vulca();
+  if (donJuanito) shout(donJuanito, '¡Vuelca, VULCAPALOTS, vuelca! 🦸', 2.6);
+  if (vulcaCd <= 0) {
+    vulcaCd = 25;
+    state.money += 10;
+    toast('🍑 ¡Caja volcada por la VULCAPALOTS! Los melocotones ruedan a la calibradora. +10 € de propina.', 4);
+    setTimeout(() => sfx.money(), 900);
+  } else toast('🍑 Otra caja volcada. Don Juanito supervisa cada melocotón.', 3.2);
+  updateHUD();
   return true;
 }
 function updateLab(dt, t) {
@@ -2922,7 +3094,35 @@ function updateCalandina(dt, t) {
     if (permitBannerT <= 0) { const b = $('permit-banner'); if (b) b.classList.add('hidden'); }
   }
   for (const f of forklifts) {
-    if (f.pause > 0) { f.pause -= dt; f.carriage.position.y = 0.55 + Math.sin(t * 1.4 + f.phase) * 0.35; }
+    const fpx = state.inCar ? state.inCar.x : playerState.x;
+    const fpz = state.inCar ? state.inCar.z : playerState.z;
+    const dPlayerF = dist2d(f.x, f.z, fpx, fpz);
+    if (f.driver) { // Don Patricio y Don Gitano saludan al acercarte
+      if (f.driver.shoutT > 0) { f.driver.shoutT -= dt; if (f.driver.shoutT <= 0 && f.driver.bubble) f.driver.bubble.visible = false; }
+      f.greetCd = Math.max(0, (f.greetCd || 0) - dt);
+      f.honkCd = Math.max(0, (f.honkCd || 0) - dt);
+      if (state.playing && !state.inCar && dPlayerF < 10 && f.greetCd <= 0) {
+        // Don Gitano, sea la fecha que sea: mañana es Halloween 🎃
+        shout(f.driver, f.driver.key === 'gitano'
+          ? '¡Mañana es Halloween, mi día favorito del año! 🎃'
+          : pick(['¡Ojo, que paso con el palet!', 'Buenas. Carretilla cargada, camino libre.', '¡Aúpa!']), 3.2);
+        f.greetCd = 28;
+      }
+      // Conductor vivo: manos al volante y vistazo al jugador
+      f.driver.armL.rotation.x = -0.85 + Math.sin(t * 2.1 + f.phase) * 0.08;
+      f.driver.armR.rotation.x = -0.85 + Math.cos(t * 2.1 + f.phase) * 0.08;
+      f.driver.headG.rotation.y = dPlayerF < 12
+        ? clamp(Math.atan2(fpx - f.x, fpz - f.z) - f.heading, -0.7, 0.7) : Math.sin(t * 0.7 + f.phase) * 0.25;
+    }
+    // Si te pones en su ruta, frena y pita con gracia
+    const aheadX = f.x + Math.sin(f.heading) * 4.6, aheadZ = f.z + Math.cos(f.heading) * 4.6;
+    const blocked = state.playing && !state.inCar && dist2d(aheadX, aheadZ, fpx, fpz) < 3.4;
+    if (blocked && f.driver && f.honkCd <= 0) {
+      sfx.horn(f.x, f.z);
+      shout(f.driver, f.driver.key === 'gitano' ? '¡Piiip! ¡Que mañana es Halloween! 🎃' : '¡Piiip! ¡Palet en camino!', 2.2);
+      f.honkCd = 5;
+    }
+    if (f.pause > 0 || blocked) { f.pause = Math.max(0, f.pause - dt); f.carriage.position.y = 0.55 + Math.sin(t * 1.4 + f.phase) * 0.35; }
     else {
       const [tx, tz] = f.route[f.wp];
       const d = dist2d(f.x, f.z, tx, tz);
@@ -2940,6 +3140,39 @@ function updateCalandina(dt, t) {
     f.group.position.set(f.x, 0.2, f.z);
     f.group.rotation.y = f.heading;
     f.beaconM.material.emissiveIntensity = Math.sin(t * 7 + f.phase) > 0 ? 2.6 : 0.3;
+  }
+  // Don Juanito: capa ondeando y pose heroica de vez en cuando
+  if (donJuanito && donJuanito.fallen <= 0) {
+    if (donJuanito.cape) donJuanito.cape.rotation.x = Math.sin(t * 2.3) * 0.14 + Math.sin(t * 5.1) * 0.04;
+    const heroic = Math.sin(t * 0.45) > 0.35;
+    donJuanito.armL.rotation.z = heroic ? -0.95 : -0.09;
+    donJuanito.armR.rotation.z = heroic ? 0.95 : 0.09;
+    if (heroic) { donJuanito.armL.rotation.x = -0.35; donJuanito.armR.rotation.x = -0.35; }
+    donJuanito.headG.rotation.x = heroic ? -0.12 : 0.02; // barbilla alta de héroe
+  }
+  // VULCAPALOTS: la caja bascula y los melocotones caen a la cinta
+  vulcaCd = Math.max(0, vulcaCd - dt);
+  if (vulcaCrate) {
+    if (vulcaAnimT > 0) {
+      vulcaAnimT -= dt;
+      const prog = clamp(1 - vulcaAnimT / 2.6, 0, 1);
+      const tilt = Math.sin(clamp(prog * 1.25, 0, 1) * Math.PI) * 0.95;
+      vulcaCrate.rotation.x = tilt; // vuelca hacia el sur, sobre la cinta
+      vulcaCrate.position.y = 4.7 + Math.sin(clamp(prog * 1.4, 0, 1) * Math.PI) * 0.8;
+      vulcaPeaches.forEach((pk, i) => {
+        const u = clamp(prog * 1.5 - 0.25 - i * 0.04, 0, 1);
+        pk.visible = u > 0 && vulcaAnimT > 0;
+        pk.position.set(
+          CALANDINA.vulca.x - 1.8 + (i % 4) * 1.2 + u * 2.2,
+          6.6 - u * 4.25 + Math.sin(u * Math.PI) * 0.5,
+          CALANDINA.vulca.z + 1.6 + u * 1.2 - Math.floor(i / 4) * 0.7);
+        pk.rotation.z -= dt * 6;
+      });
+      if (vulcaAnimT <= 0) { vulcaPeaches.forEach(pk => { pk.visible = false; }); vulcaCrate.rotation.x = 0; vulcaCrate.position.y = 4.7; }
+    } else {
+      vulcaCrate.rotation.x = Math.sin(t * 0.8) * 0.02; // reposo con leve balanceo hidráulico
+      vulcaCrate.position.y = 4.7 + Math.sin(t * 0.8) * 0.05;
+    }
   }
   if (calandinaTruck) {
     const tr = calandinaTruck;
@@ -3043,6 +3276,7 @@ function startCalandinaJob() {
 const PERMIT_ACTIVITIES = [
   { kind: 'lab', icon: '🔬', name: 'Trabajar en el laboratorio', detail: 'con El Cristalero' },
   { kind: 'torba', icon: '🍑', name: 'Usar la TORBA', detail: 'echar cajas a la tolva' },
+  { kind: 'vulca', icon: '🦸', name: 'Usar la VULCAPALOTS', detail: 'volcar cajas a la calibradora' },
   { kind: 'calibrate', icon: '🍑', name: 'Calibrar melocotones', detail: 'línea de calibrado' },
   { kind: 'job', icon: '🏭', name: 'Turno de palets / misión', detail: 'trabajo de la cooperativa' },
   { kind: 'load', icon: '🚚', name: 'Cargar camión y muelle', detail: 'báscula, descarga y expediciones' },
@@ -3107,7 +3341,7 @@ function renderManolitoMenu() {
   $('manolito-buttons').classList.toggle('hidden', manolitoMode !== 'ask');
   if (manolitoMode === 'list') {
     $('manolito-text').innerHTML = '«Alto ahí. En La Calandina mando yo, y cada cosa se pide con <em>respeto absoluto</em>. ¿Para qué quiere permiso?»';
-    $('manolito-hint').innerHTML = 'Elige con <kbd>↑</kbd><kbd>↓</kbd> o <kbd>1</kbd>–<kbd>6</kbd> y <kbd>Enter</kbd> · <kbd>Esc</kbd> cierra';
+    $('manolito-hint').innerHTML = 'Elige con <kbd>↑</kbd><kbd>↓</kbd> o <kbd>1</kbd>–<kbd>7</kbd> y <kbd>Enter</kbd> · <kbd>Esc</kbd> cierra';
   } else {
     const act = permitActivity(manolitoAskKind);
     $('manolito-text').innerHTML = `«¿Permiso para <em>${act ? act.name.toLowerCase() : 'eso'}</em>? Pídalo como es debido.»`;
@@ -3117,7 +3351,7 @@ function renderManolitoMenu() {
   }
 }
 function setManolitoSel(sel) { // compatibilidad: en lista mueve el cursor; al pedir, elige respuesta
-  if (manolitoMode === 'list') manolitoSel = ((sel % 6) + 6) % 6;
+  if (manolitoMode === 'list') { const n = PERMIT_ACTIVITIES.length + 1; manolitoSel = ((sel % n) + n) % n; }
   else manolitoAskSel = sel === 0 ? 0 : 1;
   renderManolitoMenu();
 }
@@ -4360,6 +4594,7 @@ const sfx = {
   cricket: () => { for (let i = 0; i < 3; i++) tone(4300, 0.05, 'sine', 0.012, null, i * 0.09); },
   water: () => noiseBurst(0.8, 0.025, 650),
   torba: () => { noiseBurst(0.7, 0.09, 500); for (let i = 0; i < 7; i++) tone(rand(300, 620), 0.14, 'triangle', 0.05, null, i * 0.11); },
+  vulca: () => { tone(180, 1.1, 'sawtooth', 0.035, 320); setTimeout(() => noiseBurst(0.9, 0.06, 420), 450); for (let i = 0; i < 8; i++) tone(rand(280, 640), 0.13, 'triangle', 0.05, null, 0.7 + i * 0.12); },
   teleport: () => { tone(392, 0.34, 'sine', 0.09, 1175); tone(784, 0.3, 'triangle', 0.07, 1568, 0.07); noiseBurst(0.22, 0.035, 3200); },
 };
 
@@ -5224,6 +5459,13 @@ function contextAction() {
       run: () => (hasPermit('lab') || labMixStage) ? helpCrystal() : denyCalandinaActivity('trabajar en el laboratorio', '¡El laboratorio no se toca sin permiso!', 'lab') };
   if (donSindrome && dist2d(px, pz, donSindrome.x, donSindrome.z) < 4.4)
     return { x: donSindrome.x, z: donSindrome.z, label: 'Escuchar la pregunta de Don Síndrome 🤔', run: talkSindrome };
+  if (donJuanito && dist2d(px, pz, donJuanito.x, donJuanito.z) < 5)
+    return { x: donJuanito.x, z: donJuanito.z, label: 'Hablar con Don Juanito 🦸 · encargado del melocotón', run: talkJuanito };
+  if (dist2d(px, pz, CALANDINA.vulca.ix, CALANDINA.vulca.iz) < 5.5)
+    return { x: CALANDINA.vulca.ix, z: CALANDINA.vulca.iz, label: hasPermit('vulca') ? 'Volcar una caja con la VULCAPALOTS 🍑' : 'La VULCAPALOTS 🍑 (🔒 pide permiso a Don Manolito)', run: useVulca };
+  for (const f of forklifts)
+    if (f.driver && dist2d(px, pz, f.x, f.z) < 6)
+      return { x: f.x, z: f.z, label: `Hablar con ${f.driverName} 🚜 · carretillero`, run: () => talkForkliftDriver(f) };
   // 1 · Misión y trabajo
   if (step && step.calibrate && dist2d(px, pz, CALANDINA.line.x, CALANDINA.line.z) < 11)
     return hasPermit('calibrate')
@@ -5298,7 +5540,7 @@ function contextAction() {
     return { x: 27.5, z: 31, label: 'Atracar la tienda (2 ★)', run: () => crimeInteract('shop') };
   let victim = null, vd = 1e9;
   for (const p of peds) {
-    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || p.isManolito || p.isBoss || p.isCristalero || p.isSindrome || !isBehindPed(p)) continue;
+    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || p.isManolito || p.isBoss || p.isCristalero || p.isSindrome || p.isJuanito || !isBehindPed(p)) continue;
     const d = dist2d(p.x, p.z, px, pz);
     if (d < 2.7 && facingScore(p.x, p.z) < vd) { vd = facingScore(p.x, p.z); victim = p; }
   }
@@ -5328,9 +5570,9 @@ function contextAction() {
   }
   if (talker) return {
     x: talker.x, z: talker.z,
-    label: talker.isCristalero ? 'Hablar con El Cristalero 🔬' : talker.isSindrome ? 'Escuchar a Don Síndrome 🤔' : talker.isManolito ? 'Hablar con Don Manolito 👓' : talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
+    label: talker.isJuanito ? 'Hablar con Don Juanito 🦸' : talker.isCristalero ? 'Hablar con El Cristalero 🔬' : talker.isSindrome ? 'Escuchar a Don Síndrome 🤔' : talker.isManolito ? 'Hablar con Don Manolito 👓' : talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
     run: () => {
-      shout(talker, talker.isCristalero ? '¡Cristales! 🔬' : talker.isSindrome ? '¿Eh? 🤔' : talker.isManolito ? '¡Respeto absoluto!' : talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? 'Lo que diga Don Manolito.' : talker.isWorker ? pick(['¡Ojo con la carretilla!', '¡Que viene Don Manolito!', 'La TORBA no para hoy.']) : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
+      shout(talker, talker.isJuanito ? '¡A calibrar! 🦸' : talker.isCristalero ? '¡Cristales! 🔬' : talker.isSindrome ? '¿Eh? 🤔' : talker.isManolito ? '¡Respeto absoluto!' : talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? 'Lo que diga Don Manolito.' : talker.isWorker ? pick(['¡Ojo con la carretilla!', '¡Que viene Don Manolito!', 'La TORBA no para hoy.']) : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
       sfx.shout();
     },
   };
@@ -6058,7 +6300,9 @@ function updatePeds(dt, t) {
         ? Math.atan2(px - p.x, pz - p.z) : (p.homeHeading ?? p.kebab?.rot ?? p.heading);
       p.heading = angLerp(p.heading, targetHeading, dt * 4);
       if (state.playing && !state.inCar && dPlayer < (p.isManolito ? 9.5 : 6.5) && p.greetCd <= 0 && p.scared <= 0) {
-        shout(p, p.isCristalero
+        shout(p, p.isJuanito
+          ? pick(['¡Ningún melocotón caerá! 🦸', '¡La VULCAPALOTS está lista!', '¡Calibre perfecto o nada!'])
+          : p.isCristalero
           ? pick(['¡Mira este cristal! 💎', 'Burbujea, burbujea… 🧪', '¡Gafas de seguridad, siempre!'])
           : p.isManolito
           ? (anyPermit() ? '¡A trabajar, con respeto!' : '¡Alto! ¿Permiso?')
@@ -6556,6 +6800,11 @@ function drawMinimap() {
     mm.beginPath(); mm.arc(lbx, lby, 6, 0, Math.PI * 2); mm.fill(); mm.stroke();
     mm.font = 'bold 9px Arial'; mm.textAlign = 'center'; mm.fillStyle = '#bfe3ff';
     mm.fillText('🔬', lbx, lby + 3);
+    const [vx2, vy2] = toMap(CALANDINA.vulca.x, CALANDINA.vulca.z);
+    mm.fillStyle = '#274156'; mm.strokeStyle = '#ffd166'; mm.lineWidth = 1.6;
+    mm.beginPath(); mm.arc(vx2, vy2, 6.5, 0, Math.PI * 2); mm.fill(); mm.stroke();
+    mm.font = 'bold 7px Arial'; mm.textAlign = 'center'; mm.fillStyle = '#ffd166';
+    mm.fillText('VULCA', vx2, vy2 + 2.5);
     const [mx3, my3] = toMap(CALANDINA.manolito.x, CALANDINA.manolito.z);
     mm.fillStyle = '#ffd166'; mm.strokeStyle = '#14532d'; mm.lineWidth = 1.6;
     mm.beginPath(); mm.arc(mx3, my3, 6, 0, Math.PI * 2); mm.fill(); mm.stroke();
@@ -6699,6 +6948,7 @@ const MAP_LABELS = [
   { x: -330, z: 250, text: 'OLIVARES', name: 'Olivares', ax: -330, az: 250, heading: Math.PI / 2 },
   { x: CALANDINA.cx, z: CALANDINA.cz, text: '🍑 LA CALANDINA', name: 'La Calandina', ax: 330, az: 365, heading: -Math.PI / 2, color: '#14532d' },
   { x: CALANDINA.torba.x, z: 414, text: 'TORBA', name: 'La TORBA · La Calandina', ax: 226, az: 390, heading: Math.PI, color: '#7a1f2b' },
+  { x: CALANDINA.vulca.x, z: 402, text: 'VULCAPALOTS 🦸', name: 'VULCAPALOTS · Don Juanito', ax: 250, az: 392, heading: Math.PI, color: '#274156' },
   { x: CALANDINA.lab.x, z: 338, text: 'LABORATORIO 🔬', name: 'Laboratorio · El Cristalero', ax: 190, az: 366, heading: -Math.PI / 2, color: '#274156' },
   { x: ALCANIZ.cx, z: ALCANIZ.cz - 24, text: 'ALCAÑIZ 🥙', name: 'Alcañiz · plaza de los 3 kebabs', ax: 800, az: 10, heading: Math.PI, color: '#7a1f2b' },
   { x: -380, z: 130, text: 'N-211', name: 'N-211', ax: -380, az: 108, heading: Math.PI / 2 },
@@ -7207,7 +7457,10 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   askManolito, chooseManolito, denyCalandinaActivity, useTorba,
   PERMIT_ACTIVITIES, hasPermit, anyPermit, clearPermits, missionPermitKind, selectPermit, manolitoConfirm, manolitoMove, closeManolitoMenu, renderManolitoMenu,
   get manolitoMode() { return manolitoMode; }, get manolitoSel() { return manolitoSel; },
-  get cristalero() { return cristalero; }, get donSindrome() { return donSindrome; }, get labInterior() { return labInterior; },
+  get cristalero() { return cristalero; }, get donSindrome() { return donSindrome; },
+  get donPatricio() { return donPatricio; }, get donGitano() { return donGitano; }, get donJuanito() { return donJuanito; },
+  talkForkliftDriver, talkJuanito, useVulca, PATRICIO_LINES, GITANO_LINES, JUANITO_LINES,
+  get vulcaAnimT() { return vulcaAnimT; }, get vulcaCd() { return vulcaCd; }, setVulcaCd: v => { vulcaCd = v; }, get labInterior() { return labInterior; },
   talkCristalero, helpCrystal, talkSindrome, updateLab, syncLabCrystals, CRISTALERO_LINES, SINDROME_QUESTIONS, SINDROME_SPOTS,
   get labMixStage() { return labMixStage; }, get labCd() { return labCd; }, setLabCd: v => { labCd = v; },
   get manolitoChoiceOpen() { return manolitoChoiceOpen; }, get torbaAnimT() { return torbaAnimT; },

@@ -274,8 +274,9 @@ el **encargado supremo**: gafas grandes redondas, dientes de ratón (dos
 paletas), corbata, chaleco y portapapeles. Exige **respeto absoluto** y cada
 cosa de La Calandina tiene **su propio permiso**. Al hablar con él se abre su
 **diálogo principal** con la lista de actividades y su estado (🔒 sin permiso
-/ ✅ con permiso): 🔬 trabajar en el laboratorio, 🍑 usar la TORBA, 🍑 calibrar
-melocotones, 🏭 turno de palets / misión y 🚚 cargar camión y muelle. Eliges
+/ ✅ con permiso): 🔬 trabajar en el laboratorio, 🍑 usar la TORBA, 🦸 usar la
+VULCAPALOTS, 🍑 calibrar melocotones, 🏭 turno de palets / misión y
+🚚 cargar camión y muelle. Eliges
 una y la pides con la opción educada —«Don Manolito, ¿me da permiso, por
 favor?»— y esa acción queda desbloqueada; si vas de sobrado («Eh, Manolito,
 voy a lo mío»), te lo deniega con una bronca cómica. Si intentas algo sin su
@@ -301,6 +302,29 @@ gorra y sudadera que pregunta tonterías de filósofo de pueblo («¿El melocot�
 tiene hueso o el hueso tiene melocotón?», «¿La TORBA es una tolva con complejo
 de grandeza?»…). A veces te sigue unos metros preguntando y luego se va a lo
 suyo. Escúchale con el botón de Acción.
+
+#### Don Patricio, Don Gitano, Don Juanito y la VULCAPALOTS 🚜🎃🦸
+
+Dos carretilleros con nombre propio mueven palets por el patio, cada uno con
+su carretilla distinguible y su rótulo: **Don Patricio**, veterano de mil
+muelles, y **Don Gitano**, que al acercarte siempre dice que **mañana es
+Halloween, su día favorito del año** 🎃 (lleva hasta una calabaza en el
+tejadillo de la carretilla, sea la fecha que sea). Si te pones en su ruta,
+frenan y pitan con gracia; háblales con el botón de Acción.
+
+En la sección del melocotón, justo antes de la calibración, está la
+**VULCAPALOTS**: el pórtico con brazos hidráulicos que coge una caja, la
+eleva y la **vuelca sobre la cinta** que alimenta la calibradora, con su
+rótulo gigante. Con el permiso de la VULCAPALOTS de Don Manolito, pulsa
+Acción/E junto a ella para volcar una caja (+10 € de propina, con descanso);
+sin permiso, banner y grito de Manolito. Sale en el minimapa y tiene etiqueta
+propia en el mapa completo.
+
+Y vigilando la sección está **Don Juanito**, encargado del melocotón vestido
+de **superhéroe**: capa roja que ondea, antifaz, botas y emblema de
+melocotón en el pecho. Pose heroica incluida: «¡Ningún melocotón caerá
+mientras yo vigile la calibradora!». Eso sí, rinde cuentas a Don Manolito,
+como todo el mundo.
 
 Y junto a la línea se alza la **TORBA**, la tolva enorme del complejo, con
 su rótulo gigante, boca ancha llena de melocotones, patas metálicas y
