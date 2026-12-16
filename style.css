@@ -58,6 +58,18 @@ kbd{background:#222a44;border:1px solid #4a587f;border-bottom-width:3px;border-r
 #bigmap-screen{position:absolute;inset:0;z-index:9;background:rgba(5,8,18,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
 #bigmap{max-width:96vw;max-height:86vh;border-radius:14px;border:2px solid rgba(255,255,255,.5)}
 .bigmap-hint{font-weight:700;text-shadow:0 2px 6px #000}
+#choice{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);width:min(640px,94vw);background:linear-gradient(180deg,rgba(12,16,34,.92),rgba(12,16,34,.84));border:1px solid rgba(255,209,102,.65);border-radius:16px;padding:16px 20px 14px;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center;pointer-events:auto}
+#choice-name{color:#ffd166;font-weight:800;letter-spacing:.14em;font-size:13px;text-transform:uppercase}
+#choice-text{font-size:23px;font-weight:700;line-height:1.35;margin:6px 0 14px}
+#choice-text em{color:#ffd166}
+#choice-buttons{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+#choice-buttons button{flex:1 1 200px;max-width:270px;padding:16px 18px;font-size:18px;font-weight:800;border-radius:999px;border:3px solid transparent;cursor:pointer;background:rgba(255,255,255,.14);color:#fff;transition:transform .08s,background .08s}
+#choice-buttons button.selected{background:linear-gradient(180deg,#ffd166,#f4a261);color:#221607;border-color:#fff3d6;transform:scale(1.04);box-shadow:0 8px 22px rgba(244,162,97,.45)}
+#choice-hint{margin-top:11px;font-size:12.5px;opacity:.75}
+#death-screen{position:absolute;inset:0;z-index:11;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(60,0,0,.55),rgba(0,0,0,.92) 75%);pointer-events:none;animation:death-in 1.1s ease-out}
+@keyframes death-in{from{opacity:0}to{opacity:1}}
+#death-title{font-family:Georgia,serif;font-size:clamp(52px,12vw,110px);font-weight:900;letter-spacing:.14em;color:#c81e1e;text-shadow:0 0 34px rgba(200,30,30,.65),0 6px 0 #2b0000}
+#death-sub{margin-top:10px;font-size:17px;font-style:italic;color:#e8dcc8;text-shadow:0 2px 8px #000}
 #fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s;z-index:8}
 @media (max-width:700px){
   #minimap{width:118px;height:118px}
@@ -65,5 +77,8 @@ kbd{background:#222a44;border:1px solid #4a587f;border-bottom-width:3px;border-r
   #mission-box{top:150px;max-width:92vw}
   #poi-card{display:none}
   #dialog{bottom:190px}
+  #choice{bottom:170px}
+  #choice-text{font-size:20px}
+  #choice-buttons button{padding:18px 14px;font-size:17px}
   .panel{padding:22px 18px}
 }

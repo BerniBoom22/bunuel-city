@@ -28,8 +28,9 @@ const state = {
   time: 10.2, mission: 0, step: 0, missionTimer: -1, collected: 0,
   inCar: null, bust: 0, zone: '', poi: null, dialogQueue: [], dialogT: 0, camMode: 0,
   heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
+  mohamedDone: false, // escena inicial del cigarro ya superada
 };
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time })); } catch (e) {} }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time, mohamed: state.mohamedDone })); } catch (e) {} }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
 
 const canvas = $('game');
@@ -694,7 +695,7 @@ for (let i = 0; i < 22; i++) {
 }
 
 // --- Personajes articulados -------------------------------------------------
-function makePerson({ skin = 0xe8b48c, shirt = 0xb23a48, pants = 0x2c3e63, hair = 0x3a2818, hat = null, dress = false } = {}) {
+function makePerson({ skin = 0xe8b48c, shirt = 0xb23a48, pants = 0x2c3e63, hair = 0x3a2818, hat = null, dress = false, curly = false } = {}) {
   const g = new THREE.Group();
   const hips = new THREE.Group(); hips.position.y = 0.98; g.add(hips);
   hips.add(box(0.56, 0.72, 0.32, mat(shirt), 0, 0.38, 0));
@@ -704,6 +705,18 @@ function makePerson({ skin = 0xe8b48c, shirt = 0xb23a48, pants = 0x2c3e63, hair 
   head.position.y = 0.22; head.castShadow = true; headG.add(head);
   const hairM = new THREE.Mesh(new THREE.SphereGeometry(0.285, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(hair));
   hairM.position.y = 0.27; headG.add(hairM);
+  if (curly) { // pelo rizado: bolitas alrededor de la parte alta de la cabeza
+    const curlMat = mat(hair);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2, ring = i % 3;
+      const r = 0.24 - ring * 0.055, y = 0.34 + ring * 0.1;
+      const curl = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), curlMat);
+      curl.position.set(Math.sin(a) * r, y, Math.cos(a) * r - 0.03);
+      headG.add(curl);
+    }
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), curlMat);
+    top.position.set(0, 0.56, -0.03); headG.add(top);
+  }
   for (const s of [-1, 1]) headG.add(box(0.05, 0.05, 0.03, mat(0x1a1a1a), s * 0.1, 0.24, 0.26, false));
   if (hat) {
     headG.add(cyl(0.42, 0.42, 0.05, mat(hat), 0, 0.44, 0, 16));
@@ -787,6 +800,42 @@ for (let i = 0; i < 3; i++) {
     x: spot[0], z: spot[1], tx: spot[0], tz: spot[1], heading: rand(0, 6.28),
     speed: 1.5, wait: rand(0, 2), scared: 0, fallen: 0 });
 }
+
+// --- Mohamed, el vecino de la escena inicial --------------------------------
+// Piel morena, pelo rizado negro y chándal con franja: inconfundible en la plaza.
+const mohamedPerson = makePerson({ skin: 0x8a5a3b, shirt: 0x147d6f, pants: 0x232a35, hair: 0x14100c, curly: true });
+mohamedPerson.hips.add(box(0.58, 0.12, 0.34, mat(0xf2f0e6), 0, 0.52, 0, false)); // franja del chándal
+for (const arm of [mohamedPerson.armL, mohamedPerson.armR])
+  arm.add(box(0.19, 0.1, 0.21, mat(0xf2f0e6), 0, -0.12, 0, false));
+mohamedPerson.group.position.set(-7, 0, 4);
+scene.add(mohamedPerson.group);
+const mohamedBubble = makeBubble(); mohamedPerson.group.add(mohamedBubble);
+{ // nombre visible sobre la cabeza
+  const c = document.createElement('canvas'); c.width = 320; c.height = 80;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(10,14,28,.72)'; g.beginPath(); g.roundRect(30, 10, 260, 58, 29); g.fill();
+  g.fillStyle = '#ffd166'; g.font = 'bold 40px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('Mohamed', 160, 41);
+  const nameSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+  nameSpr.scale.set(2.3, 0.58, 1); nameSpr.position.y = 2.42;
+  mohamedPerson.group.add(nameSpr);
+}
+// El cigarro (aparece en su mano cuando se lo das, con brasa)
+const cigarro = new THREE.Group();
+{
+  const body = cyl(0.022, 0.022, 0.34, mat(0xf6f2e8), 0, 0, 0, 8);
+  body.rotation.x = Math.PI / 2; cigarro.add(body);
+  const ember = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xff7b2e, emissive: 0xff5a00, emissiveIntensity: 2.4 }));
+  ember.position.z = 0.19; cigarro.add(ember);
+  cigarro.position.set(0, -0.68, 0.14); cigarro.visible = false;
+  mohamedPerson.armR.add(cigarro);
+}
+const mohamed = { ...mohamedPerson, bubble: mohamedBubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0,
+  isGuard: false, isMohamed: true, greetCd: 0, x: -7, z: 4, tx: 0, tz: 20,
+  heading: Math.PI, speed: 1.6, wait: 0, scared: 0, fallen: 0 };
+peds.push(mohamed);
+const MOHAMED_SPOTS = [[0, 20], [-34, -4], [-66, -6], [16, 28], [-14, 16]]; // plaza y Calle Mayor
 
 // --- Coches detallados ------------------------------------------------------
 const CAR_COLORS = [0xc0392b, 0x2471a3, 0xf2f0e6, 0x2b2b2b, 0x95a5a6, 0xe67e22, 0x27ae60, 0x7d3c98, 0xf1c40f, 0x5d8aa8];
@@ -1278,6 +1327,16 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   keys[e.code] = true;
   if (!state.playing) return;
+  if (introActive()) { // escena de Mohamed: solo menú de opciones y silencio
+    if (e.code === 'KeyM') toggleMute();
+    if (intro.phase === 'choice') {
+      if (e.code === 'Digit1' || e.code === 'Numpad1') chooseIntro(true);
+      else if (e.code === 'Digit2' || e.code === 'Numpad2') chooseIntro(false);
+      else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) setChoiceSel(intro.sel === 0 ? 1 : 0);
+      else if (e.code === 'Enter' || e.code === 'Space') chooseIntro(intro.sel === 0);
+    }
+    return;
+  }
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyF') punch();
   if (e.code === 'KeyR') crimeInteract();
@@ -1363,7 +1422,7 @@ function updateHUD() {
   const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
   $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
   const m = MISSIONS[state.mission], step = currentStep();
-  $('mission-box').classList.remove('hidden');
+  $('mission-box').classList.toggle('hidden', introActive());
   if (m && step) {
     $('mission-title').textContent = m.title;
     let txt = step.text;
@@ -1401,9 +1460,9 @@ $('btn-resume').onclick = () => togglePause(false);
 $('bigmap-screen').onclick = toggleBigmap;
 $('btn-restart').onclick = () => {
   localStorage.removeItem(SAVE_KEY);
-  state.money = 60; state.health = 100; state.wanted = 0; state.heat = 0; state.loot = 0; state.sirenOn = false; state.mission = 0; state.step = 0;
-  exitCar(true); playerState.x = 0; playerState.z = 26; state.time = 10.2;
-  startMission(0); togglePause(false); toast('Historia reiniciada. ¡A por Buñuel!');
+  togglePause(false);
+  startIntro(); // de cero otra vez… Mohamed incluido
+  toast('Historia reiniciada. ¡A por Buñuel!');
 };
 
 // --- Misiones e interacción -------------------------------------------------
@@ -1495,7 +1554,7 @@ function nearestCar(maxD = 5.6) {
   return best;
 }
 function interact() {
-  if (!state.playing || state.paused) return;
+  if (!state.playing || state.paused || introActive()) return;
   initAudio();
   if (state.inCar) { exitCar(); return; }
   const car = nearestCar();
@@ -1587,7 +1646,7 @@ function toggleSiren() {
 }
 // Puñetazo a pie (F, clic corto o botón 👊): comedia, sin sangre
 function punch() {
-  if (!state.playing || state.paused || state.inCar || state.punchCd > 0) return;
+  if (!state.playing || state.paused || state.inCar || state.punchCd > 0 || introActive()) return;
   initAudio();
   state.punchCd = 0.42; state.punchT = 0.3;
   const fx = Math.sin(playerState.heading), fz = Math.cos(playerState.heading);
@@ -1629,7 +1688,7 @@ function breakProp(b, dirX, dirZ, byHand = false) {
 }
 // R: carterismo por la espalda o atraco a la tienda, según dónde estés
 function crimeInteract() {
-  if (!state.playing || state.paused || state.inCar) return;
+  if (!state.playing || state.paused || state.inCar || introActive()) return;
   initAudio();
   let best = null, bd = 2.6;
   for (const p of peds) {
@@ -1704,6 +1763,161 @@ function bustPlayer() {
     toast(`🚔 Detenido por la Guardia Civil. Multa: ${fine} €${lostLoot ? ` y botín confiscado: ${lostLoot} €` : ''}. De vuelta a la Plaza de España.`, 5);
     updateHUD();
   }, 480);
+}
+
+// --- Escena inicial: Mohamed y el cigarro -----------------------------------
+// Al empezar de cero, Mohamed se acerca en la plaza: «Amego, ¿tienes un
+// segarro?». Si le das uno, estás a salvo; si no… HAS MUERTO y a empezar.
+const intro = { phase: 'none', t: 0, sel: 0, flags: {} };
+const introActive = () => intro.phase !== 'none';
+function resetProgress() {
+  state.money = 60; state.health = 100; state.wanted = 0; state.heat = 0; state.loot = 0;
+  state.sirenOn = false; state.shopCd = 0; state.bust = 0;
+  state.mission = 0; state.step = 0; state.collected = 0; state.missionTimer = -1;
+  state.dialogQueue = []; state.dialogT = 0;
+  $('dialog').classList.add('hidden'); $('choice').classList.add('hidden');
+  $('death-screen').classList.add('hidden'); $('fade').style.opacity = 0;
+  exitCar(true); clearPickups(); marker.visible = false;
+  playerState.x = 0; playerState.z = 26; playerState.y = 0; playerState.vy = 0;
+  playerState.heading = Math.PI; playerState.speed = 0; playerState.grounded = true;
+  player.group.rotation.set(0, Math.PI, 0); player.group.visible = true;
+  mohamed.x = -7; mohamed.z = 4; mohamed.heading = Math.PI; mohamed.fallen = 0;
+  mohamed.scared = 0; mohamed.hits = 0; mohamed.stagger = 0; mohamed.wait = 0;
+  mohamed.group.rotation.set(0, Math.PI, 0);
+  cigarro.visible = false;
+  camYaw = 0; camPitch = 0.34;
+}
+function startIntro(keepProgress = false) {
+  if (!keepProgress) { resetProgress(); state.mohamedDone = false; state.time = 10.2; }
+  else { // partida guardada sin superar la escena: recoloca a los actores
+    playerState.x = 0; playerState.z = 26; playerState.heading = Math.PI;
+    player.group.rotation.set(0, Math.PI, 0);
+    mohamed.x = -7; mohamed.z = 4; mohamed.fallen = 0; mohamed.scared = 0;
+    cigarro.visible = false; camYaw = 0; camPitch = 0.34;
+    $('death-screen').classList.add('hidden'); $('fade').style.opacity = 0;
+  }
+  intro.phase = 'approach'; intro.t = 0; intro.sel = 0; intro.flags = {};
+  $('mission-box').classList.add('hidden');
+  $('prompt').classList.add('hidden');
+  toast('Plaza de España. Un vecino se acerca…', 3.4);
+  updateHUD();
+}
+function setChoiceSel(sel) {
+  intro.sel = sel;
+  $('choice-yes').classList.toggle('selected', sel === 0);
+  $('choice-no').classList.toggle('selected', sel === 1);
+}
+function showChoice() {
+  intro.phase = 'choice'; intro.t = 0;
+  setChoiceSel(0);
+  $('choice').classList.remove('hidden');
+  shout(mohamed, '¡Amego!', 2.4); sfx.shout();
+}
+function chooseIntro(yes) {
+  if (intro.phase !== 'choice') return;
+  initAudio();
+  $('choice').classList.add('hidden');
+  intro.t = 0; intro.flags = {};
+  if (yes) {
+    intro.phase = 'give';
+  } else {
+    intro.phase = 'angry';
+    showDialog([['Mohamed', '¿Cómo que no, amigo?']]);
+    shout(mohamed, '¿Cómo que no?', 2.2); sfx.shout();
+  }
+}
+$('choice-yes').onclick = () => chooseIntro(true);
+$('choice-no').onclick = () => chooseIntro(false);
+$('choice-yes').onmouseenter = () => setChoiceSel(0);
+$('choice-no').onmouseenter = () => setChoiceSel(1);
+function finishIntro() {
+  intro.phase = 'none';
+  state.mohamedDone = true;
+  save();
+  mohamed.tx = -34; mohamed.tz = -4; mohamed.wait = 0; mohamed.greetCd = 25;
+  showDialog([['Mohamed', 'Gracias, amigo.']]);
+  startMission(0); // ahora sí: primera misión
+}
+function syncMohamed(sp, dt, t) {
+  mohamed.group.position.set(mohamed.x, groundHeight(mohamed.x, mohamed.z), mohamed.z);
+  mohamed.group.rotation.y = mohamed.heading;
+  animatePerson(mohamed, sp, dt, t);
+}
+function updateIntro(dt, t) {
+  intro.t += dt;
+  // El jugador espera quieto, mirando a Mohamed
+  playerState.speed = 0;
+  playerState.heading = angLerp(playerState.heading,
+    Math.atan2(mohamed.x - playerState.x, mohamed.z - playerState.z), clamp(dt * 6, 0, 1));
+  player.group.position.set(playerState.x, playerState.y, playerState.z);
+  if (intro.phase !== 'dead') player.group.rotation.y = playerState.heading;
+  animatePerson(player, 0, dt, t);
+  mohamed.heading = angLerp(mohamed.heading,
+    Math.atan2(playerState.x - mohamed.x, playerState.z - mohamed.z), clamp(dt * 6, 0, 1));
+
+  if (intro.phase === 'approach') {
+    const tx = 0, tz = playerState.z - 2.3; // se planta justo delante
+    const d = dist2d(mohamed.x, mohamed.z, tx, tz);
+    if (d > 0.25) {
+      const sp = 3.3;
+      mohamed.x += (tx - mohamed.x) / d * sp * dt;
+      mohamed.z += (tz - mohamed.z) / d * sp * dt;
+      syncMohamed(sp, dt, t);
+    } else { syncMohamed(0, dt, t); showChoice(); }
+  } else if (intro.phase === 'choice') {
+    syncMohamed(0, dt, t);
+    mohamed.armR.rotation.x = -0.85 + Math.sin(t * 2.6) * 0.14; // gesto de pedir
+    mohamed.headG.rotation.z = Math.sin(t * 1.8) * 0.07;
+  } else if (intro.phase === 'give') {
+    syncMohamed(0, dt, t);
+    const tt = intro.t;
+    // El jugador extiende el brazo y le entrega el cigarro
+    const reach = Math.sin(clamp(tt / 1.1, 0, 1) * Math.PI);
+    player.armR.rotation.x = -1.55 * reach;
+    player.hips.rotation.y = -0.3 * reach;
+    if (tt > 0.55 && !intro.flags.given) {
+      intro.flags.given = true;
+      cigarro.visible = true;
+      toast('🚬 Le has dado un cigarro. Estás a salvo.', 4.2);
+      sfx.pickup();
+    }
+    // Mohamed se lo lleva a la boca: brasa y humito
+    const toMouth = clamp((tt - 0.9) / 0.7, 0, 1) * (tt > 2.5 ? clamp(1 - (tt - 2.5) / 0.6, 0, 1) : 1);
+    mohamed.armR.rotation.x = -2.35 * toMouth;
+    mohamed.headG.rotation.x = -0.16 * toMouth;
+    if (tt > 1.7 && tt < 3.1 && Math.random() < dt * 7)
+      spawnParticles(mohamed.x, groundHeight(mohamed.x, mohamed.z) + 2.15, mohamed.z + 0.35, 0xd8dee6, 1, 0.25, 1.3, 1.6);
+    if (tt >= 3.4) { mohamed.headG.rotation.x = 0; finishIntro(); }
+  } else if (intro.phase === 'angry') {
+    syncMohamed(0, dt, t);
+    const k = clamp(intro.t / 0.85, 0, 1);
+    mohamed.armR.rotation.x = 0.95 * k; // coge impulso hacia atrás…
+    mohamed.hips.rotation.y = 0.6 * k;
+    mohamed.headG.rotation.z = 0;
+    if (intro.t >= 0.85) { // …y puñetazo fulminante
+      intro.phase = 'dead'; intro.t = 0; intro.flags = {};
+      sfx.punch(); sfx.shout();
+      state.health = 0; updateHUD();
+      spawnParticles(playerState.x, 2, playerState.z, 0xffd166, 14, 2.6, 0.8);
+      shout(mohamed, '¡Amigo!', 2.4);
+    }
+  } else if (intro.phase === 'dead') {
+    syncMohamed(0, dt, t);
+    mohamed.armR.rotation.x = lerp(mohamed.armR.rotation.x, -1.9, clamp(dt * 16, 0, 1));
+    mohamed.hips.rotation.y = lerp(mohamed.hips.rotation.y, -0.5, clamp(dt * 10, 0, 1));
+    // El jugador cae de espaldas, sin gore, como en los sandbox de siempre
+    player.group.rotation.x = lerp(player.group.rotation.x, -Math.PI / 2 + 0.1, clamp(dt * 5, 0, 1));
+    player.group.position.y = lerp(player.group.position.y, playerState.y + 0.35, clamp(dt * 5, 0, 1));
+    if (intro.t > 0.8 && !intro.flags.shown) {
+      intro.flags.shown = true;
+      $('death-screen').classList.remove('hidden');
+      $('fade').style.opacity = 0.45;
+    }
+    if (intro.t >= 3.8) { // vuelta a empezar, con la escena otra vez
+      localStorage.removeItem(SAVE_KEY);
+      startIntro();
+    }
+  }
 }
 
 // --- Colisiones y jugador ---------------------------------------------------
@@ -1937,6 +2151,7 @@ function updatePeds(dt, t) {
   const carSpeed = state.inCar ? Math.abs(state.inCar.speed) : 0;
   for (const p of peds) {
     if (p.shoutT > 0) { p.shoutT -= dt; if (p.shoutT <= 0 && p.bubble) p.bubble.visible = false; }
+    if (p.isMohamed && introActive()) continue; // lo mueve la escena inicial
     p.robbedCd = Math.max(0, (p.robbedCd || 0) - dt);
     if (p.fallen > 0) {
       p.fallen -= dt;
@@ -1948,6 +2163,12 @@ function updatePeds(dt, t) {
     p.scared = Math.max(0, p.scared - dt);
     p.stagger = Math.max(0, (p.stagger || 0) - dt);
     const dPlayer = dist2d(p.x, p.z, px, pz);
+    if (p.isMohamed) { // vecino de la plaza: saluda al pasar, sin pedir más
+      p.greetCd = Math.max(0, (p.greetCd || 0) - dt);
+      if (state.playing && !state.inCar && p.scared <= 0 && dPlayer < 4.5 && p.greetCd <= 0) {
+        shout(p, '¡Amego!', 1.8); p.greetCd = 25;
+      }
+    }
     let sp = 0;
     if (p.stagger > 0) {
       p.group.rotation.z = Math.sin(t * 22) * 0.16 * p.stagger;
@@ -1972,7 +2193,7 @@ function updatePeds(dt, t) {
       sp = 4.6;
     } else if (p.wait > 0) {
       p.wait -= dt;
-      if (p.wait <= 0) { const spot = pick(PED_SPOTS); p.tx = spot[0] + rand(-9, 9); p.tz = spot[1] + rand(-9, 9); }
+      if (p.wait <= 0) { const spot = pick(p.isMohamed ? MOHAMED_SPOTS : PED_SPOTS); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
     } else {
       if (dist2d(p.x, p.z, p.tx, p.tz) < 2.2) p.wait = rand(1.5, 6);
       else { p.heading = angLerp(p.heading, Math.atan2(p.tx - p.x, p.tz - p.z), dt * 3.2); sp = p.speed; }
@@ -2230,12 +2451,17 @@ function startGame(continueSave) {
   initAudio();
   if (continueSave) {
     const s = loadSave();
-    if (s) { state.money = s.money ?? 60; state.mission = s.mission ?? 0; state.step = s.step ?? 0; state.time = s.time ?? 10.2; }
-  }
+    if (s) {
+      state.money = s.money ?? 60; state.mission = s.mission ?? 0; state.step = s.step ?? 0; state.time = s.time ?? 10.2;
+      // Guardados antiguos sin la marca: si ya había progreso, la escena quedó atrás
+      state.mohamedDone = s.mohamed ?? (state.mission > 0 || state.step > 0);
+    }
+  } else state.mohamedDone = false;
   state.playing = true;
   $('start-screen').classList.add('hidden');
   $('hud').classList.remove('hidden');
   if ('ontouchstart' in window) $('touch').classList.remove('hidden');
+  if (!state.mohamedDone) { startIntro(continueSave); return; } // primero, Mohamed
   const m = MISSIONS[state.mission];
   if (m) { if (!continueSave || state.step === 0) showDialog(m.intro); beginStep(); toast('Misión: ' + m.title, 4); }
   else { marker.visible = false; toast('Buñuel City libre: historia completada 🥁', 4); }
@@ -2258,13 +2484,14 @@ function animate(now) {
   lastT = now;
   const t = now / 1000;
   if (state.playing && !state.paused && !state.bigmap) {
-    if (state.inCar) updateDriving(dt); else updatePlayer(dt, t);
+    if (introActive()) updateIntro(dt, t);
+    else if (state.inCar) updateDriving(dt); else updatePlayer(dt, t);
     updateTraffic(dt);
     updatePeds(dt, t);
     updatePolice(dt, t);
     updateMissions(dt);
     updateZoneAndPoi();
-    if (state.health < 100 && state.wanted === 0) state.health = Math.min(100, state.health + dt * 0.55);
+    if (state.health < 100 && state.wanted === 0 && !introActive()) state.health = Math.min(100, state.health + dt * 0.55);
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.add('hidden'); }
     hudT -= dt;
     if (hudT <= 0) { updateHUD(); hudT = 0.18; }
@@ -2298,4 +2525,5 @@ function animate(now) {
 }
 requestAnimationFrame(animate);
 export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, colliders, cars, peds, peachTrees,
-  state, playerState, punch, commitCrime, enterCar, exitCar, crimeInteract, breakables, breakProp, toggleSiren, startGame };
+  state, playerState, punch, commitCrime, enterCar, exitCar, crimeInteract, breakables, breakProp, toggleSiren, startGame,
+  intro, mohamed, startIntro, chooseIntro, updateIntro };

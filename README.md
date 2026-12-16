@@ -55,6 +55,25 @@ python3 -m http.server 8000
 En móvil: joystick virtual, botones en pantalla (incluido 👊) y arrastrar
 para la cámara; robar coches con el botón `E`.
 
+## Escena inicial: Mohamed 🚬
+
+Nada más empezar una partida nueva, en la Plaza de España se te acerca
+**Mohamed** (piel morena, pelo rizado, chándal con franja y nombre sobre la
+cabeza) y te pregunta: **«Amego, ¿tienes un segarro?»**. Aparece un menú con
+dos opciones (botones, teclas `1`/`2` o flechas + `Enter`):
+
+- **«Sí, toma uno»** — se lo entregas, se lo lleva a la boca con su brasa y
+  su humito, y sale el mensaje *«Le has dado un cigarro. Estás a salvo.»*.
+  Mohamed se queda por la plaza y la Calle Mayor como un vecino más,
+  saludándote con un «¡Amego!» al pasar, y empieza la primera misión.
+- **«No tengo»** — Mohamed se enfada («¿Cómo que no, amigo?»), te suelta un
+  puñetazo fulminante, pantalla **HAS MUERTO** estilo sandbox y vuelta a
+  empezar el juego desde cero, con la escena otra vez. En cierto modo estás
+  obligado a decirle que sí.
+
+La escena solo ocurre al empezar de cero (o al reiniciar la historia): si
+cargas una partida guardada en la que ya le diste el cigarro, no se repite.
+
 ## La historia: 9 misiones por los típicos de Calanda
 
 Con **Buñuel como hilo conductor**, la cadena de misiones recorre la historia

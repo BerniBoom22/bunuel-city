@@ -35,6 +35,15 @@
     <div id="poi-card" class="hidden"><div id="poi-name"></div><div id="poi-desc"></div></div>
     <div id="prompt" class="hidden"></div>
     <div id="dialog" class="hidden"><div id="dialog-name">—</div><div id="dialog-text"></div></div>
+    <div id="choice" class="hidden">
+      <div id="choice-name">Mohamed</div>
+      <div id="choice-text">«<em>Amego</em>, ¿tienes un <em>segarro</em>?»</div>
+      <div id="choice-buttons">
+        <button id="choice-yes">🚬 Sí, toma uno</button>
+        <button id="choice-no">No tengo</button>
+      </div>
+      <div id="choice-hint">Pulsa <kbd>1</kbd> / <kbd>2</kbd> o elige con las flechas y <kbd>Enter</kbd></div>
+    </div>
     <div id="hud-buttons">
       <button id="btn-mute" title="Silencio (M)">🔊</button>
       <button id="btn-pause" title="Pausa (P)">⏸</button>
@@ -79,7 +88,8 @@
       </div>
       <p class="small">En móvil: joystick virtual, botones en pantalla y arrastrar para la cámara.
       La cadena de misiones recorre la historia real del pueblo, con Buñuel como hilo
-      conductor, y guarda tu progreso. Y sí: es la ciudad sin ley — puedes pegar,
+      conductor, y guarda tu progreso. Al empezar, Mohamed te espera en la plaza
+      con una pequeña petición… elige bien. Y sí: es la ciudad sin ley — puedes pegar,
       robar coches y patrullas, atracar la tienda o romper farolas… pero si hay
       testigos, la Guardia Civil te pondrá estrellas. Sin sangre: todo de comedia.</p>
       <p class="small"><a href="https://berniboom22.github.io/bunuel-city-classic/">¿Prefieres la versión clásica 2D «Buñuel City Classic»? Jugar al clásico →</a></p>
@@ -101,6 +111,10 @@
   <div id="bigmap-screen" class="hidden">
     <canvas id="bigmap" width="920" height="680"></canvas>
     <div class="bigmap-hint">Buñuel City · Calanda y su término · pulsa <kbd>Tab</kbd> o toca para cerrar</div>
+  </div>
+  <div id="death-screen" class="hidden">
+    <div id="death-title">HAS MUERTO</div>
+    <div id="death-sub">Mohamed no acepta un «no» por respuesta…</div>
   </div>
   <div id="fade"></div>
 </div>
