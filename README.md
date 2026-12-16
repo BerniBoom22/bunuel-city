@@ -42,14 +42,18 @@ python3 -m http.server 8000
 | Ratón (arrastrar) | Girar cámara · rueda: zoom |
 | `Shift` | Correr |
 | `Espacio` | Saltar · freno de mano / derrape |
-| `E` (o `F`) | Entrar/salir del coche · interactuar |
+| `E` | Entrar/salir del coche (también robarlo, ocupado o patrulla) · interactuar |
+| `F` / clic corto | Puñetazo a pie (vecinos, guardias, mobiliario) |
+| `R` | Carterismo por la espalda · atracar la tienda |
+| `G` | Sirena (en una patrulla robada) |
 | `H` | Claxon (los peatones se apartan) |
 | `C` | Cambiar distancia de cámara |
 | `Tab` | Mapa completo |
 | `P` / `Esc` | Pausa |
 | `M` | Silencio |
 
-En móvil: joystick virtual, botones en pantalla y arrastrar para la cámara.
+En móvil: joystick virtual, botones en pantalla (incluido 👊) y arrastrar
+para la cámara; robar coches con el botón `E`.
 
 ## La historia: 9 misiones por los típicos de Calanda
 
@@ -75,9 +79,33 @@ recompensas en euros y guardado de progreso en `localStorage`:
 
 Al terminar, el mundo queda libre: recoge melocotones en la huerta, reparte
 aceite desde la almazara o melocotones desde la cooperativa, coge cualquier
-coche (también tractores y furgonetas) y haz un poco de todo… pero ojo: si
-atropellas vecinos o robas coches en marcha, la Guardia Civil te perseguirá
-con estrellas de búsqueda. Es la ciudad sin ley, pero no tanto. 🚔
+coche (también tractores y furgonetas) y haz un poco de todo.
+
+## La ciudad sin ley: libertad delictiva 🚔
+
+Como en los sandbox urbanos de toda la vida, puedes portarte mal (sin sangre
+ni gore, todo de comedia; los vecinos se tambalean, gritan «¡Eh!» y huyen):
+
+- **Pegar a cualquiera** con `F`, clic corto o el botón 👊 — también a los
+  guardias civiles a pie, pero eso sube mucho más la búsqueda.
+- **Robar coches**, aparcados o con conductor en tráfico lento (el conductor
+  sale asustado gritando «¡Mi coche!» y salta la alarma con intermitentes).
+- **Robar la patrulla** aparcada junto a la plaza (o una en persecución):
+  2 estrellas y sirena propia con `G`.
+- **Carterismo** con `R` por la espalda (si te pillan, grito y estrellas) y
+  **atraco a la tienda** con `R` junto a ella: alarma, botín y 2 estrellas.
+- **Vandalismo**: romper contenedores, cajas, conos y farolas a puñetazos o
+  con el coche (se caen y reaparecen al rato).
+- **Atropellos, choques y conducción temeraria** cerca de vecinos también
+  suman búsqueda.
+
+**Cómo escalan las estrellas:** cada delito suma «calor» policial; con
+testigos (vecinos, guardias o patrullas cerca) suma entero y sin testigos
+solo una parte. Cada 3 puntos de calor sube una estrella (máximo 5). Las
+estrellas **bajan** con el tiempo sin delinquir y alejándote de la policía
+(más rápido cuanto más lejos). Si te detienen —patrullas o guardias a pie—,
+pagas una multa proporcional a las estrellas, te **confiscan el botín** y
+reapareces en la Plaza de España.
 
 ## Sistemas
 
@@ -85,8 +113,9 @@ con estrellas de búsqueda. Es la ciudad sin ley, pero no tanto. 🚔
   conducir y personaje articulado que camina, corre y salta.
 - **Conducción arcade**: aceleración, freno/marcha atrás, giro según
   velocidad, derrape con freno de mano, daños y humo, faros de noche.
-- **Mundo vivo**: tráfico con IA por rutas que frena y pita, 26 peatones que
-  pasean y se apartan, policía con sirenas y detención.
+- **Mundo vivo**: tráfico con IA por rutas que frena y pita, peatones que
+  pasean, se apartan, gritan con bocadillo y huyen, guardias civiles a pie
+  que patrullan y persiguen, policía con sirenas y detención.
 - **Ciclo día/noche** con sol, luna, estrellas, nubes, sombras, farolas y
   ventanas encendidas; música de fondo procedural de guitarra española
   suave y efectos (motor, claxon, sirenas, recogidas; el tambor solo suena
@@ -122,7 +151,7 @@ README.md    Este archivo
 - [ ] Interior visitable del Centro Buñuel con minijuego surrealista.
 - [ ] Semana Santa: procesión y rompida multitudinaria en la plaza.
 - [ ] Barcas en el embalse y pesca en el Guadalope.
-- [ ] Más vehículos: moto, cosechadora, el coche de la Guardia Civil jugable.
+- [ ] Más vehículos: moto y cosechadora.
 - [ ] Recados entre pueblos (Andorra, Mas de las Matas, Alcañiz).
 
 ## Licencia

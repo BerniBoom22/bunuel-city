@@ -27,6 +27,7 @@ const state = {
   money: 60, health: 100, wanted: 0, wantedTimer: 0,
   time: 10.2, mission: 0, step: 0, missionTimer: -1, collected: 0,
   inCar: null, bust: 0, zone: '', poi: null, dialogQueue: [], dialogT: 0, camMode: 0,
+  heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
 };
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time })); } catch (e) {} }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
@@ -732,6 +733,29 @@ function animatePerson(p, speed, dt, t) {
   p.hips.rotation.z = Math.sin(p.phase) * 0.05 * amp;
   if (speed < 0.15) { p.armL.rotation.x *= 0.2; p.armR.rotation.x *= 0.2; p.legL.rotation.x *= 0.2; p.legR.rotation.x *= 0.2; }
 }
+const bubbleCache = new Map();
+function makeBubble() {
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthTest: false }));
+  spr.scale.set(3.4, 1.25, 1); spr.position.y = 2.75; spr.visible = false;
+  return spr;
+}
+function shout(ped, text, dur = 1.8) {
+  if (!ped.bubble) return;
+  if (!bubbleCache.has(text)) {
+    const c = document.createElement('canvas'); c.width = 384; c.height = 140;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(255,252,240,.96)'; g.strokeStyle = '#7a1f2b'; g.lineWidth = 6;
+    g.beginPath(); g.roundRect(8, 8, 368, 104, 26); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(168, 110); g.lineTo(192, 136); g.lineTo(216, 110); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#33241a'; g.font = 'bold 44px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, 192, 62);
+    bubbleCache.set(text, new THREE.CanvasTexture(c));
+  }
+  ped.bubble.material.map = bubbleCache.get(text);
+  ped.bubble.material.needsUpdate = true;
+  ped.bubble.visible = true;
+  ped.shoutT = dur;
+}
 const player = makePerson({ shirt: 0x7a1f2b, pants: 0x27324a, hat: 0x1c2438 });
 player.group.position.set(0, 0, 26);
 scene.add(player.group);
@@ -749,7 +773,19 @@ for (let i = 0; i < 26; i++) {
   const spot = pick(PED_SPOTS);
   p.group.position.set(spot[0] + rand(-8, 8), 0, spot[1] + rand(-8, 8));
   scene.add(p.group);
-  peds.push({ ...p, x: p.group.position.x, z: p.group.position.z, tx: spot[0], tz: spot[1], heading: rand(0, 6.28), speed: rand(1.1, 1.9), wait: rand(0, 3), scared: 0, fallen: 0 });
+  const bubble = makeBubble(); p.group.add(bubble);
+  peds.push({ ...p, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false, x: p.group.position.x, z: p.group.position.z, tx: spot[0], tz: spot[1], heading: rand(0, 6.28), speed: rand(1.1, 1.9), wait: rand(0, 3), scared: 0, fallen: 0 });
+}
+
+for (let i = 0; i < 3; i++) {
+  const gp = makePerson({ shirt: 0x14532d, pants: 0x14532d, hat: 0x0e3d21, hair: 0x1a1a1a });
+  const spot = [[14, 30], [-64, -4], [118, 44]][i];
+  gp.group.position.set(spot[0], 0, spot[1]);
+  scene.add(gp.group);
+  const bubble = makeBubble(); gp.group.add(bubble);
+  peds.push({ ...gp, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: true,
+    x: spot[0], z: spot[1], tx: spot[0], tz: spot[1], heading: rand(0, 6.28),
+    speed: 1.5, wait: rand(0, 2), scared: 0, fallen: 0 });
 }
 
 // --- Coches detallados ------------------------------------------------------
@@ -854,6 +890,7 @@ for (let i = 0; i < 4; i++) {
   c.group.visible = false; c.active = false;
   policeCars.push(c);
 }
+addCar(26, 46, Math.PI / 2, { police: true }); // patrulla aparcada: robable (2 ★, sirena con G)
 // Almazara y aceite del Bajo Aragón (típico de Calanda)
 building(-150, 168, 30, 18, 9.5, 0.18, { color: 0xdfe4cf, flat: true, sign: ['ALMAZARA', 'ACEITE DEL BAJO ARAGÓN D.O.'], signOpts: { bg: '#3d5a1e', fg: '#ffffff', border: '#e9c46a', font: 'bold 54px Georgia,serif' } });
 for (let i = 0; i < 4; i++) {
@@ -920,6 +957,34 @@ function makePickup(kind) {
   }
   return g;
 }
+// --- Mobiliario rompible: contenedores, cajas, conos y farolas -------------
+const breakables = [];
+function addBreakable(kind, x, z, rot = 0) {
+  const g = new THREE.Group();
+  const y = groundHeight(x, z);
+  if (kind === 'bin') {
+    g.add(box(1.35, 1.35, 1.1, mat(0x2e6b46), 0, 0.68, 0));
+    g.add(box(1.45, 0.16, 1.2, mat(0x24543a), 0, 1.42, 0));
+  } else if (kind === 'crate') {
+    g.add(box(1.15, 1.15, 1.15, mat(0xb08954), 0, 0.58, 0));
+    g.add(box(1.22, 0.16, 0.34, mat(0x8a6a44), 0, 1.18, 0, false));
+  } else if (kind === 'cone') {
+    g.add(cyl(0.08, 0.42, 0.95, mat(0xe67e22), 0, 0.48, 0, 12));
+    g.add(cyl(0.3, 0.36, 0.22, mat(0xf2f0e6), 0, 0.5, 0, 12));
+  } else { // farola: pivota desde la base al caer
+    g.add(cyl(0.09, 0.13, 5.2, MAT.metal, 0, 2.6, 0, 8));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), MAT.lampHead);
+    head.position.y = 5.35; g.add(head);
+  }
+  g.position.set(x, y, z); g.rotation.y = rot;
+  scene.add(g);
+  breakables.push({ obj: g, kind, x, z, y, rot, broken: false, fallT: 0, fallDir: 0, respawn: 0 });
+}
+for (const [x, z] of [[-24, 34], [24, 20], [-88, 4], [62, -18], [-140, 40], [108, 62], [18, 34], [-46, -34]]) addBreakable('bin', x, z, srand() * 3);
+for (const [x, z] of [[14, 32], [-76, -20], [140, 96], [-158, 146], [44, 58]]) addBreakable('crate', x, z, srand() * 3);
+for (let i = 0; i < 5; i++) addBreakable('cone', -60 + i * 4, 66, 0);
+for (const [x, z] of [[-16, 24], [16, 2], [-104, -14], [88, 30]]) addBreakable('lamp', x, z, 0);
+
 const freePeaches = [];
 for (let i = 0; i < 16; i++) {
   const t = pick(peachTrees);
@@ -1024,6 +1089,11 @@ const sfx = {
   jump: () => tone(320, 0.16, 'sine', 0.05, 560),
   door: () => { noiseBurst(0.1, 0.09, 500); tone(140, 0.14, 'sine', 0.09, 80); },
   step: () => noiseBurst(0.05, 0.015, 800),
+  punch: () => { noiseBurst(0.12, 0.13, 420); tone(110, 0.14, 'sine', 0.11, 62); },
+  whoosh: () => noiseBurst(0.14, 0.045, 1600),
+  shout: () => tone(620, 0.22, 'sawtooth', 0.028, 880),
+  alarm: () => { for (let i = 0; i < 6; i++) { tone(880, 0.16, 'square', 0.035, null, i * 0.34); tone(660, 0.16, 'square', 0.035, null, i * 0.34 + 0.17); } },
+  register: () => { tone(1560, 0.09, 'triangle', 0.1); noiseBurst(0.16, 0.06, 3000); tone(1180, 0.2, 'triangle', 0.1, null, 0.12); },
 };
 
 // --- Música de fondo: guitarra española suave (cadencia andaluza) -----------
@@ -1208,7 +1278,10 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   keys[e.code] = true;
   if (!state.playing) return;
-  if (e.code === 'KeyE' || e.code === 'KeyF') interact();
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyF') punch();
+  if (e.code === 'KeyR') crimeInteract();
+  if (e.code === 'KeyG') toggleSiren();
   if (e.code === 'KeyH') honk();
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'KeyC') { state.camMode = (state.camMode + 1) % 3; toast(['Cámara normal', 'Cámara cercana', 'Cámara lejana'][state.camMode]); }
@@ -1216,15 +1289,20 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyP' || e.code === 'Escape') { if (state.bigmap) toggleBigmap(); else togglePause(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
-let dragging = false, lastPX = 0, lastPY = 0;
-canvas.addEventListener('pointerdown', e => { dragging = true; lastPX = e.clientX; lastPY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+let dragging = false, lastPX = 0, lastPY = 0, downT = 0, downX = 0, downY = 0;
+canvas.addEventListener('pointerdown', e => { dragging = true; lastPX = downX = e.clientX; lastPY = downY = e.clientY; downT = performance.now(); canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
   if (!dragging) return;
   camYaw -= (e.clientX - lastPX) * 0.0052;
   camPitch = clamp(camPitch + (e.clientY - lastPY) * 0.004, -0.12, 1.15);
   lastPX = e.clientX; lastPY = e.clientY;
 });
-canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('pointerup', e => {
+  dragging = false;
+  // Clic corto sin apenas mover = puñetazo; si arrastras, solo gira la cámara
+  if (state.playing && !state.paused && performance.now() - downT < 260 &&
+      Math.hypot(e.clientX - downX, e.clientY - downY) < 7) punch();
+});
 addEventListener('wheel', e => { if (state.playing) camDist = clamp(camDist + Math.sign(e.deltaY) * 1.6, 5, 26); }, { passive: true });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -1252,6 +1330,7 @@ const touchBtn = {};
       e.preventDefault(); touchBtn[name] = true;
       if (name === 'action') interact();
       if (name === 'horn') honk();
+      if (name === 'punch') punch();
     });
     const off = () => { touchBtn[name] = false; };
     btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('pointerleave', off);
@@ -1277,7 +1356,7 @@ let toastT = 0;
 function toast(msg, dur = 3.2) { const el = $('toast'); el.textContent = msg; el.classList.remove('hidden'); toastT = dur; }
 function showDialog(lines) { state.dialogQueue.push(...lines); }
 function updateHUD() {
-  $('money').textContent = state.money + ' €';
+  $('money').textContent = state.money + ' €' + (state.loot > 0 ? ` (botín ${state.loot} €)` : '');
   $('health-fill').style.width = clamp(state.health, 0, 100) + '%';
   $('health-text').textContent = Math.round(state.health);
   $('stars').textContent = state.wanted > 0 ? '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) : '';
@@ -1322,7 +1401,7 @@ $('btn-resume').onclick = () => togglePause(false);
 $('bigmap-screen').onclick = toggleBigmap;
 $('btn-restart').onclick = () => {
   localStorage.removeItem(SAVE_KEY);
-  state.money = 60; state.health = 100; state.wanted = 0; state.mission = 0; state.step = 0;
+  state.money = 60; state.health = 100; state.wanted = 0; state.heat = 0; state.loot = 0; state.sirenOn = false; state.mission = 0; state.step = 0;
   exitCar(true); playerState.x = 0; playerState.z = 26; state.time = 10.2;
   startMission(0); togglePause(false); toast('Historia reiniciada. ¡A por Buñuel!');
 };
@@ -1406,10 +1485,10 @@ function updateMissions(dt) {
   }
   if (!step.pickup && dist2d(px, pz, step.x, step.z) < step.r) completeStep();
 }
-function nearestCar(maxD = 4.6) {
+function nearestCar(maxD = 5.6) {
   let best = null, bd = maxD;
   for (const c of cars) {
-    if (c.police && !c.active) continue;
+    if (policeCars.includes(c) && !c.active) continue;
     const d = dist2d(playerState.x, playerState.z, c.x, c.z);
     if (d < bd) { bd = d; best = c; }
   }
@@ -1435,16 +1514,154 @@ function interact() {
     return;
   }
 }
+// --- Delitos: testigos, calor policial y botín ------------------------------
+// Cada delito suma «calor»: con testigos suma entero y sin testigos solo una
+// parte. Cada 3 puntos de calor sube una estrella. El calor se enfría solo.
+function countWitnesses(x, z, exclude = null) {
+  let n = 0;
+  for (const p of peds) {
+    if (p === exclude || p.fallen > 0) continue;
+    const r = p.isGuard ? 48 : 27;
+    if (dist2d(p.x, p.z, x, z) < r) n++;
+  }
+  for (const c of policeCars) if (c.active && dist2d(c.x, c.z, x, z) < 65) n += 2;
+  return n;
+}
+function commitCrime(points, msg, x = playerState.x, z = playerState.z, exclude = null, force = false) {
+  const witnesses = countWitnesses(x, z, exclude);
+  // force: delitos con alarma/radio (patrulla, tienda) siempre cuentan enteros
+  const effective = (force || witnesses > 0) ? points : points * 0.34;
+  state.heat += effective;
+  let rose = false;
+  while (state.heat >= 3 && state.wanted < 5) { state.heat -= 3; state.wanted++; rose = true; }
+  if (state.wanted >= 5) state.heat = Math.min(state.heat, 2.9);
+  if (state.wanted > 0) state.wantedTimer = Math.max(state.wantedTimer, 24);
+  if (msg) toast((rose ? '🚔 ' : '') + msg + (witnesses === 0 && !rose ? ' (sin testigos… de momento)' : ''), 3.6);
+  updateHUD();
+  return witnesses;
+}
+function addLoot(n) { state.money += n; state.loot += n; updateHUD(); }
+function spawnDriver(car) {
+  const d = makePerson({ shirt: pick([0x457b9d, 0xe9c46a, 0xd96c4f, 0x33415c]), pants: 0x2c3e63 });
+  const side = car.heading + Math.PI / 2;
+  const x = car.x + Math.sin(side) * 2.6, z = car.z + Math.cos(side) * 2.6;
+  d.group.position.set(x, groundHeight(x, z), z);
+  scene.add(d.group);
+  const bubble = makeBubble(); d.group.add(bubble);
+  const ped = { ...d, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    x, z, tx: x, tz: z, heading: side, speed: 1.5, wait: 0, scared: 4, fallen: 0 };
+  peds.push(ped);
+  shout(ped, '¡Mi coche!', 2.2); sfx.shout();
+  return ped;
+}
 function enterCar(car) {
-  if (car.driver && Math.abs(car.speed) > 0.5) addWanted(1, '¡Has cogido un coche en marcha!');
-  else if (car.driver) addWanted(1, 'El dueño ha avisado a la Guardia Civil…');
-  car.driver = false; car.route = -1;
+  const occupied = !!car.driver;
+  if (occupied && Math.abs(car.speed) > 8) { toast('🚗 Va demasiado rápido para asaltarlo. Espera a que frene.'); return; }
+  if (car.police && !car.stolen) {
+    car.stolen = true;
+    if (policeCars.includes(car)) car.active = false; // sale de la persecución: ahora es tuyo
+    commitCrime(6, '¡Has robado un coche patrulla! La Guardia Civil te busca. Sirena con G.', car.x, car.z, null, true);
+    car.alarmT = 3; sfx.alarm();
+  } else if (occupied) {
+    spawnDriver(car);
+    car.alarmT = 4; sfx.alarm();
+    commitCrime(3, 'Has robado un coche con conductor. ¡A correr!', car.x, car.z);
+  } else if (!car.owned && !car.stolen) {
+    car.stolen = true;
+    if (Math.random() < 0.55) { car.alarmT = 3.5; sfx.alarm(); }
+    commitCrime(2, 'Has cogido un coche que no es tuyo…', car.x, car.z);
+  }
+  car.driver = false; car.route = -1; car.owned = true; car.speed = Math.min(car.speed, 2);
   state.inCar = car;
   player.group.visible = false;
   sfx.door();
   camYaw = car.heading + Math.PI;
-  toast('🚗 Conduciendo · E para salir · Espacio derrape · H claxon', 3);
+  toast(car.police ? '🚔 Patrulla robada · G sirena · E salir' : '🚗 Conduciendo · E para salir · Espacio derrape · H claxon', 3);
   updateHUD();
+}
+function toggleSiren() {
+  if (!state.inCar || !state.inCar.police) { if (state.playing) toast('La sirena solo funciona en una patrulla robada.'); return; }
+  state.sirenOn = !state.sirenOn;
+  toast(state.sirenOn ? '🚔 Sirena activada. ¡Apartaos, vecinos!' : 'Sirena apagada.');
+  if (state.sirenOn) for (const p of peds) if (dist2d(p.x, p.z, state.inCar.x, state.inCar.z) < 22) p.scared = 1.6;
+}
+// Puñetazo a pie (F, clic corto o botón 👊): comedia, sin sangre
+function punch() {
+  if (!state.playing || state.paused || state.inCar || state.punchCd > 0) return;
+  initAudio();
+  state.punchCd = 0.42; state.punchT = 0.3;
+  const fx = Math.sin(playerState.heading), fz = Math.cos(playerState.heading);
+  let best = null, bd = 2.7;
+  for (const p of peds) {
+    if (p.fallen > 0) continue;
+    const d = dist2d(p.x, p.z, playerState.x, playerState.z);
+    if (d >= bd) continue;
+    const dot = d < 0.01 ? 1 : ((p.x - playerState.x) * fx + (p.z - playerState.z) * fz) / d;
+    if (dot > 0.15) { bd = d; best = p; }
+  }
+  if (best) {
+    sfx.punch();
+    best.hits++; best.stagger = 0.85; best.scared = 3.2;
+    best.x += fx * 1.1; best.z += fz * 1.1;
+    spawnParticles(best.x, 1.9, best.z, 0xffd166, 7, 1.8, 0.55);
+    if (best.hits >= 3 || (best.isGuard && best.hits >= 2)) { best.fallen = 3.4; best.hits = 0; }
+    shout(best, best.isGuard ? '¡Alto ahí!' : pick(['¡Eh!', '¡Ay!', '¡Pero bueno!', '¡A la Guardia Civil!']), 1.9);
+    sfx.shout();
+    playerState.heading = Math.atan2(best.x - playerState.x, best.z - playerState.z);
+    if (best.isGuard) commitCrime(6, '¡Has pegado a un guardia civil! Esto se pone serio.', best.x, best.z, best, true);
+    else commitCrime(3, 'Has pegado a un vecino. La ciudad sin ley, sí, pero con testigos…', best.x, best.z, best);
+    return;
+  }
+  // Si no hay nadie, el puño puede romper mobiliario
+  for (const b of breakables) {
+    if (!b.broken && dist2d(b.x, b.z, playerState.x, playerState.z) < 2.6) { breakProp(b, fx, fz, true); return; }
+  }
+  sfx.whoosh();
+}
+function breakProp(b, dirX, dirZ, byHand = false) {
+  if (b.broken) return;
+  b.broken = true; b.fallT = 0.0001; b.respawn = 75;
+  b.fallDir = Math.atan2(dirX, dirZ);
+  sfx.crash(byHand ? 0.16 : 0.3);
+  spawnParticles(b.x, 1, b.z, b.kind === 'lamp' ? 0xffc94d : 0xcbb894, 12, 3, 0.8);
+  const names = { bin: 'un contenedor', crate: 'una caja', cone: 'un cono', lamp: 'una farola' };
+  commitCrime(1.6, `Has roto ${names[b.kind]}. Vandalismo de pueblo.`, b.x, b.z);
+}
+// R: carterismo por la espalda o atraco a la tienda, según dónde estés
+function crimeInteract() {
+  if (!state.playing || state.paused || state.inCar) return;
+  initAudio();
+  let best = null, bd = 2.6;
+  for (const p of peds) {
+    if (p.fallen > 0 || p.robbedCd > 0) continue;
+    const d = dist2d(p.x, p.z, playerState.x, playerState.z);
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (best) {
+    best.robbedCd = 45;
+    const behind = Math.cos(Math.atan2(playerState.x - best.x, playerState.z - best.z) - best.heading) < -0.35;
+    if (behind && !best.isGuard && Math.random() < 0.78) {
+      const n = Math.round(rand(6, 26));
+      addLoot(n); sfx.money();
+      toast(`👜 Carterismo fino: +${n} € de botín. Ni se ha enterado.`, 3);
+      commitCrime(1.2, '', best.x, best.z, best);
+    } else {
+      shout(best, best.isGuard ? '¡Te he pillado!' : '¡Ladrón!', 2.1); sfx.shout();
+      best.scared = 3;
+      commitCrime(best.isGuard ? 6 : 3, best.isGuard ? '¡Has intentado robar a un guardia civil!' : 'Te han pillado metiendo la mano en el bolsillo ajeno.', best.x, best.z, best, best.isGuard);
+    }
+    return;
+  }
+  if (dist2d(playerState.x, playerState.z, 18, 27) < 9) {
+    if (state.shopCd > 0) { toast('🛒 La tienda está en alerta tras el último atraco. Espera un poco.'); return; }
+    state.shopCd = 100;
+    const n = Math.round(rand(55, 125));
+    addLoot(n); sfx.register(); sfx.alarm();
+    spawnParticles(18, 2.2, 27, 0xffd166, 18, 3.4, 1);
+    commitCrime(6, `¡Atraco a la tienda! Botín: +${n} €. La alarma suena y la Guardia Civil viene.`, 18, 27, null, true);
+    return;
+  }
+  toast('R: acércate por detrás a alguien para el carterismo, o ve a la tienda para atracarla.');
 }
 function exitCar(force = false) {
   const car = state.inCar;
@@ -1475,14 +1692,16 @@ function addWanted(n, msg) {
 }
 function bustPlayer() {
   const fine = 40 + state.wanted * 25;
-  state.money = Math.max(0, state.money - fine);
+  const lostLoot = state.loot;
+  state.money = Math.max(0, state.money - fine - lostLoot);
+  state.loot = 0; state.heat = 0; state.sirenOn = false;
   state.wanted = 0; state.bust = 0;
   exitCar(true);
   const fade = $('fade'); fade.style.opacity = 1;
   setTimeout(() => {
     playerState.x = 0; playerState.z = 26; playerState.y = 0; camYaw = 0;
     fade.style.opacity = 0;
-    toast(`🚔 Detenido por la Guardia Civil. Multa: ${fine} €. De vuelta a la Plaza de España.`, 5);
+    toast(`🚔 Detenido por la Guardia Civil. Multa: ${fine} €${lostLoot ? ` y botín confiscado: ${lostLoot} €` : ''}. De vuelta a la Plaza de España.`, 5);
     updateHUD();
   }, 480);
 }
@@ -1555,6 +1774,14 @@ function updatePlayer(dt, t) {
   player.group.rotation.y = playerState.heading;
   animatePerson(player, playerState.grounded ? moving : 2.5, dt, t);
   if (!playerState.grounded) { player.legL.rotation.x = 0.65; player.legR.rotation.x = -0.4; player.armL.rotation.x = -2.4; player.armR.rotation.x = -2.4; }
+  state.punchCd = Math.max(0, state.punchCd - dt);
+  if (state.punchT > 0) {
+    state.punchT -= dt;
+    const k = Math.sin(clamp(1 - state.punchT / 0.3, 0, 1) * Math.PI);
+    player.armR.rotation.x = -1.95 * k;
+    player.armL.rotation.x = 0.55 * k;
+    player.hips.rotation.y = -0.55 * k;
+  } else player.hips.rotation.y = 0;
   for (const p of freePeaches) {
     if (!p.active) { p.respawn -= dt; if (p.respawn <= 0) { p.active = true; p.obj.visible = true; } continue; }
     p.obj.rotation.y += dt * 2;
@@ -1568,8 +1795,16 @@ function updatePlayer(dt, t) {
   }
   const prompt = $('prompt');
   const car = nearestCar();
-  if (car && !state.inCar) { prompt.textContent = 'Pulsa E para conducir'; prompt.classList.remove('hidden'); }
-  else if (dist2d(playerState.x, playerState.z, 18, 27) < 8) { prompt.textContent = 'E · Tienda: recuperar salud (10 €)'; prompt.classList.remove('hidden'); }
+  if (car && !state.inCar) {
+    prompt.textContent = car.police && !car.owned ? 'E · Robar coche patrulla (2 ★)'
+      : car.driver ? 'E · Robar coche con conductor'
+      : car.owned ? 'Pulsa E para conducir' : 'E · Coger coche (no es tuyo…)';
+    prompt.classList.remove('hidden');
+  }
+  else if (dist2d(playerState.x, playerState.z, 18, 27) < 9) { prompt.textContent = 'E · Tienda: salud (10 €) · R · Atracar la tienda'; prompt.classList.remove('hidden'); }
+  else if (peds.some(p => p.fallen <= 0 && p.robbedCd <= 0 && dist2d(p.x, p.z, playerState.x, playerState.z) < 2.6)) {
+    prompt.textContent = 'F · Puñetazo · R · Carterismo (mejor por detrás)'; prompt.classList.remove('hidden');
+  }
   else if (dist2d(playerState.x, playerState.z, -150, 150) < 13 && !currentStep()) { prompt.textContent = 'E · Almazara: reparto de aceite (+40 €)'; prompt.classList.remove('hidden'); }
   else prompt.classList.add('hidden');
 }
@@ -1616,7 +1851,7 @@ function updateDriving(dt) {
     state.health = Math.max(5, state.health - dmg * 0.22);
     sfx.crash(Math.abs(car.speed) / 60);
     spawnParticles(car.x + fx * 2, 1, car.z + fz * 2, 0xffc94d, 12, 3.4, 0.6);
-    if (Math.abs(car.speed) > 9) addWanted(1);
+    if (Math.abs(car.speed) > 9) commitCrime(2, 'Choque sonado contra el mobiliario del pueblo.', car.x, car.z);
     car.speed *= -0.22; car.vx *= -0.2; car.vz *= -0.2;
     updateHUD();
   }
@@ -1626,7 +1861,8 @@ function updateDriving(dt) {
     if (p.fallen > 0) continue;
     if (dist2d(p.x, p.z, car.x, car.z) < 2.3 && Math.abs(car.speed) > 2.5) {
       p.fallen = 3.2; p.scared = 2;
-      addWanted(1, '¡Has atropellado a un vecino! (se está levantando)');
+      shout(p, '¡Ay, mi cadera!', 2);
+      commitCrime(p.isGuard ? 6 : 3, p.isGuard ? '¡Has atropellado a un guardia civil!' : '¡Has atropellado a un vecino! (se está levantando)', p.x, p.z, p, p.isGuard);
       sfx.crash(0.18);
     }
   }
@@ -1639,11 +1875,30 @@ function updateDriving(dt) {
         other.health = Math.max(0, other.health - rel * 0.7);
         sfx.crash(rel / 55);
         spawnParticles((car.x + other.x) / 2, 1, (car.z + other.z) / 2, 0xffc94d, 14, 3.6, 0.6);
-        if (rel > 8) addWanted(1);
+        if (rel > 8) commitCrime(2, 'Accidente provocado. El otro conductor ya está llamando…', car.x, car.z);
       }
       const push = Math.atan2(other.x - car.x, other.z - car.z);
       other.x += Math.sin(push) * 2.4 * dt * 8; other.z += Math.cos(push) * 2.4 * dt * 8;
       car.speed *= 0.72;
+    }
+  }
+  // Conducción temeraria cerca de vecinos/guardias: calor poco a poco
+  state.recklessMsgT = Math.max(0, state.recklessMsgT - dt);
+  if (Math.abs(car.speed) > 16) {
+    const near = peds.some(p => p.fallen <= 0 && dist2d(p.x, p.z, car.x, car.z) < 7);
+    if (near) {
+      state.recklessT += dt;
+      if (state.recklessT > 1.6) {
+        state.recklessT = 0;
+        commitCrime(1.2, state.recklessMsgT <= 0 ? 'Conducción temeraria: los vecinos se apartan y toman nota.' : '', car.x, car.z);
+        state.recklessMsgT = 14;
+      }
+    } else state.recklessT = Math.max(0, state.recklessT - dt);
+  }
+  for (const b of breakables) {
+    if (!b.broken && Math.abs(car.speed) > 3 && dist2d(b.x, b.z, car.x, car.z) < 2.5) {
+      breakProp(b, Math.sin(car.heading), Math.cos(car.heading));
+      car.speed *= 0.82;
     }
   }
   playerState.x = car.x; playerState.z = car.z;
@@ -1681,6 +1936,8 @@ function updatePeds(dt, t) {
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
   const carSpeed = state.inCar ? Math.abs(state.inCar.speed) : 0;
   for (const p of peds) {
+    if (p.shoutT > 0) { p.shoutT -= dt; if (p.shoutT <= 0 && p.bubble) p.bubble.visible = false; }
+    p.robbedCd = Math.max(0, (p.robbedCd || 0) - dt);
     if (p.fallen > 0) {
       p.fallen -= dt;
       p.group.rotation.x = lerp(p.group.rotation.x, -Math.PI / 2 + 0.12, dt * 7);
@@ -1689,9 +1946,28 @@ function updatePeds(dt, t) {
       continue;
     }
     p.scared = Math.max(0, p.scared - dt);
+    p.stagger = Math.max(0, (p.stagger || 0) - dt);
     const dPlayer = dist2d(p.x, p.z, px, pz);
     let sp = 0;
-    if (p.scared > 0 || (state.inCar && carSpeed > 4 && dPlayer < 13)) {
+    if (p.stagger > 0) {
+      p.group.rotation.z = Math.sin(t * 22) * 0.16 * p.stagger;
+      p.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
+      p.group.rotation.y = p.heading;
+      animatePerson(p, 0, dt, t);
+      continue;
+    }
+    p.group.rotation.z = 0;
+    if (p.isGuard && state.wanted > 0 && dPlayer < 75 && state.playing) {
+      // El guardia a pie persigue y puede detenerte si te quedas quieto
+      p.heading = angLerp(p.heading, Math.atan2(px - p.x, pz - p.z), dt * 6);
+      sp = dPlayer > 2.4 ? 5.4 : 0;
+      if (dPlayer < 2.6 && (state.inCar ? Math.abs(state.inCar.speed) : playerState.speed) < 3.2) {
+        state.bust += dt * 0.8;
+        if (state.bust > 0.4) toast(`🚔 ¡Alto! Detención en ${Math.max(0, 2.6 - state.bust).toFixed(1)} s…`, 0.6);
+        if (state.bust > 2.6) { bustPlayer(); return; }
+      }
+      if (Math.random() < dt * 0.25) shout(p, '¡Alto a la Guardia Civil!', 1.6);
+    } else if (p.scared > 0 || (state.inCar && carSpeed > 4 && dPlayer < 13)) {
       p.heading = angLerp(p.heading, Math.atan2(p.x - px, p.z - pz), dt * 6);
       sp = 4.6;
     } else if (p.wait > 0) {
@@ -1711,6 +1987,7 @@ function updatePolice(dt, t) {
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
   const wantCount = state.wanted === 0 ? 0 : Math.min(1 + Math.floor(state.wanted / 2), 4);
   policeCars.forEach((car, i) => {
+    if (car.stolen) { car.active = false; return; } // patrulla robada: ya no persigue
     const should = i < wantCount;
     if (should && !car.active) {
       car.active = true; car.group.visible = true; car.health = 100;
@@ -1744,18 +2021,57 @@ function updatePolice(dt, t) {
     if (state.bust > 0.4) toast(`🚔 ¡Alto! Detención en ${Math.max(0, 2.6 - state.bust).toFixed(1)} s…`, 0.6);
     if (state.bust > 2.6) bustPlayer();
   } else state.bust = Math.max(0, state.bust - dt * 1.6);
+  state.shopCd = Math.max(0, state.shopCd - dt);
+  state.heat = Math.max(0, state.heat - dt * 0.03); // el calor se enfría despacio
   if (state.wanted > 0) {
-    state.wantedTimer -= dt;
-    if (state.wantedTimer <= 0) {
-      state.wanted--; state.wantedTimer = 26;
-      toast(state.wanted === 0 ? '✅ La Guardia Civil te ha perdido de vista.' : 'La búsqueda baja a ' + state.wanted + ' ★');
-      updateHUD();
+    const policeNear = policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 48) ||
+      peds.some(p => p.isGuard && p.fallen <= 0 && dist2d(p.x, p.z, px, pz) < 34);
+    if (!policeNear) {
+      const far = !policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 110);
+      state.wantedTimer -= dt * (far ? 1.8 : 1); // lejos de la policía, baja antes
+      if (state.wantedTimer <= 0) {
+        state.wanted--; state.wantedTimer = 26;
+        toast(state.wanted === 0 ? '✅ La Guardia Civil te ha perdido de vista.' : 'La búsqueda baja a ' + state.wanted + ' ★');
+        updateHUD();
+      }
     }
   }
   if (sirenGain) {
-    const anyClose = policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 85);
+    const anyClose = policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 85) ||
+      (state.sirenOn && state.inCar && state.inCar.police);
     sirenGain.gain.setTargetAtTime((!state.muted && anyClose) ? 0.02 : 0, AC ? AC.currentTime : 0, 0.08);
     if (sirenOsc) sirenOsc.frequency.value = 720 + Math.sin(t * 5.2) * 190;
+  }
+}
+
+function updateCrimeProps(dt, t) {
+  for (const car of cars) {
+    if (car.alarmT > 0) {
+      car.alarmT -= dt;
+      const blink = Math.sin(t * 14) > 0;
+      car.headMat.emissiveIntensity = blink ? 3 : 0.1;
+      car.tailMat.emissiveIntensity = blink ? 0.2 : 2.6;
+    }
+    if (car === state.inCar && car.police && car.beacon) {
+      const phase = state.sirenOn && Math.sin(t * 11) > 0;
+      car.beacon.userData.b1.material.emissiveIntensity = phase ? 3.2 : state.sirenOn ? 0.15 : 0.6;
+      car.beacon.userData.b2.material.emissiveIntensity = state.sirenOn && !phase ? 3.2 : state.sirenOn ? 0.15 : 0.6;
+    }
+  }
+  for (const b of breakables) {
+    if (!b.broken) continue;
+    if (b.fallT > 0 && b.fallT < 1) {
+      b.fallT = Math.min(1, b.fallT + dt * 2.4);
+      const k = b.fallT * b.fallT;
+      b.obj.rotation.set(Math.cos(b.fallDir) * k * 1.45, b.rot, -Math.sin(b.fallDir) * k * 1.45);
+      b.obj.position.y = b.y + (b.kind === 'lamp' ? 0.25 * k : 0.35 * k);
+    }
+    b.respawn -= dt;
+    if (b.respawn <= 0) {
+      b.broken = false; b.fallT = 0;
+      b.obj.rotation.set(0, b.rot, 0);
+      b.obj.position.set(b.x, b.y, b.z);
+    }
   }
 }
 
@@ -1976,8 +2292,10 @@ function animate(now) {
     if (p.t >= p.life) { scene.remove(p.m); p.m.material.dispose(); particles.splice(i, 1); }
   }
   updateSky(state.playing && !state.paused ? dt : dt * 0.25);
+  if (state.playing && !state.paused) updateCrimeProps(dt, t); // tras el cielo: alarma/sirena mandan sobre los faros
   if (state.playing) updateCamera(dt);
   renderer.render(scene, camera);
 }
 requestAnimationFrame(animate);
-export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, colliders, cars, peds, peachTrees };
+export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, colliders, cars, peds, peachTrees,
+  state, playerState, punch, commitCrime, enterCar, exitCar, crimeInteract, breakables, breakProp, toggleSiren, startGame };
