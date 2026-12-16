@@ -57,7 +57,7 @@ kbd{background:#222a44;border:1px solid #4a587f;border-bottom-width:3px;border-r
 .small{font-size:13px;opacity:.85;line-height:1.5;margin-top:12px}
 .small a{color:#ffd166;font-weight:700}
 #bigmap-screen{position:absolute;inset:0;z-index:9;background:rgba(5,8,18,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;overflow-y:auto}
-#bigmap{max-width:96vw;max-height:calc(100vh - 196px);border-radius:14px;border:2px solid rgba(255,255,255,.5);cursor:crosshair;touch-action:none;flex:none}
+#bigmap{max-width:96vw;max-height:calc(100vh - 196px);border-radius:14px;border:2px solid rgba(255,255,255,.5);cursor:default;touch-action:none;flex:none}
 .bigmap-hint{font-weight:700;text-shadow:0 2px 6px #000;text-align:center;font-size:14.5px}
 #bigmap-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:96vw}
 #bigmap-dest{font-weight:800;font-size:16px;background:rgba(10,14,28,.82);border:1px solid rgba(255,209,102,.65);border-radius:999px;padding:9px 16px;min-height:42px;display:flex;align-items:center}

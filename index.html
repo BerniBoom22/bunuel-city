@@ -70,8 +70,8 @@
       <p class="subtitle">La ciudad sin ley</p>
       <p class="tagline">Un sandbox 3D original en el pueblo de Luis Buñuel: tambores que
       suenan en el cine, la iglesia sin torre, el milagro de Pellicer, melocotones
-      con denominación de origen, el mega complejo de La Calandina, Los Arcos y el
-      embalse. A pie o en coche, tú mandas.</p>
+      con denominación de origen, el mega complejo de La Calandina, Los Arcos, el
+      embalse y, al noreste, Alcañiz con sus 3 kebabs. A pie o en coche, tú mandas.</p>
       <button id="btn-play">▶ &nbsp;Jugar en 3D</button>
       <button id="btn-continue" class="secondary hidden">Continuar partida guardada</button>
       <div class="controls-grid">
@@ -83,7 +83,7 @@
         <div><kbd>F</kbd> / clic</div><div>Puñetazo (a vecinos, guardias y mobiliario)</div>
         <div><kbd>G</kbd></div><div>Sirena (en una patrulla robada)</div>
         <div><kbd>H</kbd> · <kbd>C</kbd></div><div>Claxon · cámara</div>
-        <div><kbd>Tab</kbd> / 🗺</div><div>Mapa completo y <strong>teletransporte</strong>: toca una etiqueta o punto de lugar para ir directamente allí, o marca cualquier punto y confirma con ⚡. El minimapa gira con la cámara, como en los GTA</div>
+        <div><kbd>Tab</kbd> / 🗺</div><div>Mapa completo y <strong>teletransporte</strong>: toca una etiqueta o punto de lugar para teletransportarte directamente allí (solo etiquetas, cada una con su buen sitio de llegada). El minimapa gira con la cámara, como en los GTA</div>
         <div><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>M</kbd></div><div>Pausa · música y sonido on/off</div>
       </div>
       <p class="small">En móvil: joystick virtual, un botón grande ✋ de Acción contextual
@@ -106,7 +106,7 @@
       dice siempre qué hará. Separados: <kbd>F</kbd>/clic puñetazo · <kbd>G</kbd> sirena
       de patrulla robada · claxon y salto/derrape.
       Con <kbd>Tab</kbd> o 🗺 abres el mapa y puedes <strong>teletransportarte</strong>:
-      toca una etiqueta de lugar para teletransportarte directamente allí, o marca cualquier punto y pulsa ⚡.
+      toca una etiqueta de lugar (o un botón de destino rápido) para teletransportarte directamente allí. Solo etiquetas: cada una te deja en un buen sitio mirando al lugar, también Alcañiz 🥙 y sus kebabs, donde puedes entrar y comprar con el botón de Acción.
       En coche viajas con el coche; las estrellas no se borran.
       Con testigos suben las estrellas; aléjate de la policía para que bajen.
       Si te detienen: multa y botín confiscado.</p>
@@ -116,11 +116,10 @@
     </div>
   </div>
   <div id="bigmap-screen" class="hidden">
-    <div class="bigmap-hint">🗺 Buñuel City · toca una etiqueta para ir a ese lugar ⚡ · o marca cualquier punto y confirma · <kbd>Tab</kbd> para cerrar</div>
+    <div class="bigmap-hint">🗺 Buñuel City · toca una etiqueta para teletransportarte a ese lugar ⚡ · <kbd>Tab</kbd> para cerrar</div>
     <canvas id="bigmap" width="920" height="680"></canvas>
     <div id="bigmap-bar">
-      <div id="bigmap-dest">📍 Toca una etiqueta para ir allí, o marca cualquier punto</div>
-      <button id="btn-teleport" disabled>⚡ Teletransportarse</button>
+      <div id="bigmap-dest">📍 Toca una etiqueta o un destino rápido para teletransportarte allí</div>
       <button id="btn-bigmap-close" class="secondary">Cerrar</button>
     </div>
     <div id="bigmap-destinations" aria-label="Destinos rápidos"></div>

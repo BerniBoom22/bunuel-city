@@ -47,7 +47,7 @@ renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87bfe8);
 scene.fog = new THREE.Fog(0xa8c8e8, 260, 900);
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 1600);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 1900);
 camera.position.set(0, 30, 60);
 const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a7a5a, 0.85);
 scene.add(hemi);
@@ -133,7 +133,7 @@ function prismRoof(w, h, d, material) {
 // ============================================================ CARTOGRAFÍA ===
 // Recreación estilizada pero reconocible de Calanda: norte arriba (-Z),
 // Plaza de España en el origen. Distancias comprimidas para jugar el término.
-const WORLD = { minX: -560, maxX: 560, minZ: -460, maxZ: 560 };
+const WORLD = { minX: -560, maxX: 905, minZ: -460, maxZ: 560 };
 const colliders = [];
 function addCollider(x, z, hw, hd, rot = 0) { colliders.push({ x, z, hw, hd, rot, cos: Math.cos(-rot), sin: Math.sin(-rot) }); }
 
@@ -166,6 +166,14 @@ const ROADS = [
   [-116, 78, -180, 170, 7, 'track', 'Camino de los olivos'],
   [342, 365, 410, 359, 10, 'road', 'Acceso a La Calandina'],
   [410, 359, 438, 374, 9, 'road', 'A-226'],
+  // Alcañiz, pueblo vecino al noreste: la N-420 sigue hasta su plaza
+  [560, 130, 655, 82, 11, 'road', 'N-420 · a Alcañiz'],
+  [655, 82, 722, 14, 11, 'road', 'N-420 · a Alcañiz'],
+  [722, 14, 768, -10, 10, 'road', 'Entrada a Alcañiz'],
+  [768, -10, 838, -10, 8, 'street', 'Plaza de Alcañiz'],
+  [800, -78, 800, 58, 8, 'street', 'Calle Mayor de Alcañiz'],
+  [752, -58, 858, -58, 7, 'street', 'Calle de la Colegiata'],
+  [752, 42, 858, 42, 7, 'street', 'Calle de los Kebabs'],
 ];
 const roadNameAt = (x, z) => {
   let best = '', bd = 14;
@@ -178,6 +186,7 @@ const roadNameAt = (x, z) => {
   return best;
 };
 const ZONES = [
+  [800, -10, 92, 'Alcañiz · capital de los kebabs 🥙'],
   [255, 365, 98, 'La Calandina · complejo agroindustrial'],
   [0, 6, 52, 'Plaza de España'], [-120, -4, 70, 'Calle Mayor'], [70, -2, 60, 'Calle Mayor'],
   [150, -50, 70, 'Templo del Pilar'], [-150, 30, 60, 'Plaza de la Hoya'],
@@ -213,6 +222,7 @@ const POIS = [
   { x: -150, z: 168, r: 44, name: 'Almazara · Aceite del Bajo Aragón', desc: 'El aceite de oliva virgen extra del Bajo Aragón tiene denominación de origen: empeltre y arbequina de los olivares que rodean Calanda, molidos en la almazara.' },
   { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
   { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas y la línea de calibrado donde el melocotón tardío de Calanda se clasifica por calibre antes de salir en camión a media Europa.' },
+  { x: 800, z: -10, r: 78, name: 'Alcañiz 🥙', desc: 'Pueblo vecino, pequeño en esta recreación pero con lo importante: colegiata, castillo calatravo en alto y nada menos que 3 kebabs alrededor de la plaza. Entra y mira el rollo de carne girando.' },
 ];
 // La Calandina: mega complejo agroindustrial al sureste, junto a la A-226
 const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424,
@@ -220,6 +230,9 @@ const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424
   dock: { x: 222, z: 365 }, line: { x: 258, z: 392 }, load: { x: 305, z: 376 },
   pallet: { x: 192, z: 374 } };
 const inCalandina = (x, z, m = 0) => x > CALANDINA.minX - m && x < CALANDINA.maxX + m && z > CALANDINA.minZ - m && z < CALANDINA.maxZ + m;
+// Alcañiz: pueblo vecino pequeño al noreste, famoso aquí por sus 3 kebabs
+const ALCANIZ = { cx: 800, cz: -10, plaza: { x: 800, z: -6 } };
+const kebabs = []; // locales visitables con rollo de carne girando (se rellenan al construir)
 function groundHeight(x, z) {
   let h = 0;
   const hill = (cx, cz, r, hh) => { const d = dist2d(x, z, cx, cz); if (d < r) h = Math.max(h, hh * (0.5 + 0.5 * Math.cos(Math.PI * d / r))); };
@@ -253,7 +266,7 @@ function buildInstanced(kind, geo, material, cast = false) {
   scene.add(im);
 }
 {
-  const geo = new THREE.PlaneGeometry(1500, 1400, 90, 84);
+  const geo = new THREE.PlaneGeometry(1950, 1400, 110, 84);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, colors = [];
   const cDry = new THREE.Color(0xb59a68), cGreen = new THREE.Color(0x7d9a52),
@@ -264,7 +277,7 @@ function buildInstanced(kind, geo, material, cast = false) {
     const h = groundHeight(x, z);
     pos.setY(i, h - 0.08);
     tmp.copy(cDry);
-    if (x > 190 && z > -40 && z < 320) tmp.lerp(cHuerta, 0.75);
+    if (x > 190 && x < 620 && z > -40 && z < 320) tmp.lerp(cHuerta, 0.75);
     if (x < -160 && z > 90) tmp.lerp(cGreen, 0.45);
     if (x < -240 && z < -140) tmp.lerp(cGreen, 0.6);
     if (h > 9) tmp.lerp(cRock, clamp((h - 9) / 18, 0, 0.85));
@@ -650,6 +663,239 @@ streetSign(34, 24, 0, 'CALLE ZARAGOZA'); streetSign(-110, 16, 0, 'CALLE SAN ROQU
 streetSign(-46, -30, 0, 'CALLE DE LA IGLESIA'); streetSign(112, 8, 0, 'CALLE DEL PILAR');
 streetSign(-154, -64, Math.PI / 2, 'CALLE DEL CALVARIO'); streetSign(-196, -12, 0, 'CALLE DE LA HOYA');
 
+// --- Alcañiz: pueblo vecino pequeño… con 3 kebabs ---------------------------
+// Al noreste por la N-420. Miniatura con gracia: plaza, colegiata de Santa
+// María, castillo calatravo en alto y tres kebabs visitables alrededor de la
+// plaza, cada uno con su rollo de carne girando en el asador.
+function makeKebab(cx, cz, rot, name, accent, ownerName) {
+  const W = 17, D = 13, H = 5.4;
+  const g = new THREE.Group();
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const toWorld = (lx, lz) => [cx + lx * cos + lz * sin, cz - lx * sin + lz * cos];
+  const wallMat = mat(0xf3e3c2), trimMat = mat(accent, 0.7);
+  function wall(lx, lz, w, d, h, material = wallMat, y = null, collide = true) {
+    const m = box(w, h, d, material, lx, y === null ? h / 2 : y, lz);
+    g.add(m);
+    if (collide) {
+      const [wx, wz] = toWorld(lx, lz);
+      const swap = Math.abs(sin) > 0.5;
+      addCollider(wx, wz, (swap ? d : w) / 2, (swap ? w : d) / 2);
+    }
+    return m;
+  }
+  // Suelo de baldosas a cuadros, bien de kebab de barrio
+  g.add(box(W, 0.18, D, mat(0xe8dcc4), 0, 0.09, 0, false));
+  for (let ix = 0; ix < 8; ix++) for (let iz = 0; iz < 6; iz++)
+    if ((ix + iz) % 2) g.add(box(W / 8 - 0.06, 0.05, D / 6 - 0.06, mat(accent, 0.85),
+      -W / 2 + (ix + 0.5) * W / 8, 0.2, -D / 2 + (iz + 0.5) * D / 6, false));
+  // Paredes: fondo y laterales macizos; frente con puerta abierta y escaparates
+  wall(0, -D / 2, W, 0.45, H);
+  wall(-W / 2, 0, 0.45, D, H);
+  wall(W / 2, 0, 0.45, D, H);
+  wall(-6.7, D / 2, 3.6, 0.45, H);
+  wall(6.7, D / 2, 3.6, 0.45, H);
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fd4ee, roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.34 });
+  for (const sx of [-3.4, 3.4]) { // escaparates con zócalo y dintel
+    wall(sx, D / 2, 3.0, 0.45, 1.0, trimMat);
+    const glass = box(3.0, 2.4, 0.12, glassMat, sx, 2.2, D / 2, false, false);
+    g.add(glass);
+    wall(sx, D / 2, 3.0, 0.45, H - 3.4, wallMat, 3.4 + (H - 3.4) / 2, false);
+    g.add(box(0.14, 2.4, 0.16, trimMat, sx, 2.2, D / 2 + 0.04, false));
+  }
+  wall(0, D / 2, 3.4, 0.45, H - 3.5, wallMat, 3.5 + (H - 3.5) / 2, false); // dintel de la puerta
+  const openDoor = box(1.55, 3.4, 0.12, mat(0x5a3a22), -1.95, 1.7, D / 2 - 0.75, false);
+  openDoor.rotation.y = 0.9; g.add(openDoor); // puerta abierta de par en par
+  g.add(box(W + 0.3, 0.55, D + 0.3, trimMat, 0, H - 0.28, 0, false)); // franja de color
+  // Tejado + rótulo + toldo a rayas (se ocultan al entrar, efecto casa de muñecas)
+  const roofGroup = new THREE.Group();
+  roofGroup.add(box(W + 1.1, 0.45, D + 1.1, mat(0x8c4a32), 0, H + 0.42, 0));
+  roofGroup.add(box(W * 0.7, 0.8, D * 0.55, mat(0xa85a3c), 0, H + 0.95, -0.8));
+  const signMesh = sign([name, '🥙 KEBAB · DÜRÜM · FALAFEL'], 13.5, 2.3,
+    { bg: '#7a1f2b', fg: '#ffe9a8', border: '#ffd166', font: 'bold 84px Arial,sans-serif', w: 1024, h: 210 });
+  signMesh.position.set(0, H + 0.1, D / 2 + 0.42); roofGroup.add(signMesh);
+  for (let i = 0; i < 7; i++) {
+    const stripe = box(2.15, 0.1, 2.5, mat(i % 2 ? 0xf6f2e8 : accent, 0.85), -6.45 + i * 2.15, 3.95, D / 2 + 1.15, false);
+    stripe.rotation.x = 0.34; roofGroup.add(stripe);
+  }
+  g.add(roofGroup);
+  // Mostrador con vitrina de ingredientes y caja registradora
+  const counter = new THREE.Group(); counter.position.set(0.6, 0, -3.4); g.add(counter);
+  counter.add(box(11, 1.12, 1.15, trimMat, 0, 0.56, 0));
+  counter.add(box(11.3, 0.14, 1.4, mat(0xf6f2e8, 0.4), 0, 1.18, 0));
+  const vitrine = box(7.6, 0.72, 0.08, glassMat, -1.2, 1.62, 0.62, false, false);
+  counter.add(vitrine);
+  [0x7dba4a, 0xd94f3d, 0xf2e6f0, 0xf2c14e, 0x9a5a34].forEach((c, i) => {
+    counter.add(box(1.25, 0.3, 0.8, mat(0xd8dee2, 0.4), -4.1 + i * 1.45, 1.32, 0.1, false));
+    counter.add(box(1.1, 0.22, 0.66, mat(c, 0.8), -4.1 + i * 1.45, 1.5, 0.1, false));
+  });
+  counter.add(box(1.1, 0.75, 0.9, mat(0x2b2f36, 0.5), 4.6, 1.6, -0.1, false)); // caja
+  const tillScreen = box(0.85, 0.55, 0.08, new THREE.MeshStandardMaterial({ color: 0x123524, emissive: 0x2ea85c, emissiveIntensity: 0.8 }), 4.6, 2.25, -0.35, false);
+  tillScreen.rotation.x = -0.25; counter.add(tillScreen);
+  { const [wx, wz] = toWorld(0.6, -3.4); const swap = Math.abs(sin) > 0.5;
+    addCollider(wx, wz, swap ? 0.75 : 5.7, swap ? 5.7 : 0.75); }
+  // Menú en la pared del fondo, con precios de pueblo
+  const menu = sign(['KEBAB 6 € · DÜRÜM 7 €', 'FALAFEL 6 € · PATATAS 3 €', 'SALSA BLANCA / PICANTE 🌶'],
+    9.5, 2.5, { bg: '#1c2438', fg: '#ffe9a8', border: '#ffd166', font: 'bold 62px Arial,sans-serif', w: 1024, h: 300 });
+  menu.position.set(1.6, 3.9, -D / 2 + 0.32); g.add(menu);
+  for (const [lx, txt] of [[-W / 2 + 0.3, '🌶 PICANTE'], [W / 2 - 0.3, '🥙 6 €']]) {
+    const poster = sign(txt, 3.4, 1.5, { bg: '#f5efe0', fg: '#7a1f2b', border: '#7a1f2b', font: 'bold 72px Arial,sans-serif' });
+    poster.position.set(lx, 3.1, 1.2); poster.rotation.y = lx < 0 ? Math.PI / 2 : -Math.PI / 2; g.add(poster);
+  }
+  // EL ROLLO DE CARNE: asador vertical girando, resistencia al rojo vivo
+  const asador = new THREE.Group(); asador.position.set(-5.4, 0, -5.0); g.add(asador);
+  asador.add(box(1.7, 0.85, 1.5, mat(0x9fb2bc, 0.35), 0, 0.43, 0));
+  asador.add(box(1.9, 0.16, 1.7, mat(0xd8dee2, 0.3), 0, 0.93, 0)); // bandeja
+  for (let i = 0; i < 9; i++) // virutas de carne recién cortada en la bandeja
+    asador.add(box(0.34, 0.07, 0.16, mat(i % 2 ? 0x8a4a26 : 0xa85a30, 0.8),
+      rand(-0.65, 0.65), 1.05, rand(0.25, 0.7), false));
+  const heatMat = new THREE.MeshStandardMaterial({ color: 0xff5a00, emissive: 0xff4400, emissiveIntensity: 2.2 });
+  asador.add(box(1.55, 2.5, 0.22, mat(0x3a3f46, 0.5), 0, 2.25, -0.72));
+  for (let i = 0; i < 6; i++) {
+    const coil = cyl(0.055, 0.055, 1.3, heatMat, 0, 1.35 + i * 0.37, -0.56, 8);
+    coil.rotation.z = Math.PI / 2; asador.add(coil);
+  }
+  const roll = new THREE.Group(); roll.position.set(0, 1.02, 0); asador.add(roll);
+  const meat = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.66, 2.15, 18), mat(0x7c3f1e, 0.75));
+  meat.position.y = 1.12; meat.castShadow = true; roll.add(meat);
+  for (let i = 0; i < 9; i++) { // capas de carne con el borde dorado
+    const y = 0.22 + i * 0.23, r = 0.64 - i * 0.028;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.085, 8, 22),
+      mat(i % 2 ? 0x96502a : 0x6e3718, 0.8));
+    ring.rotation.x = Math.PI / 2; ring.position.y = y; roll.add(ring);
+  }
+  const topMeat = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), mat(0x8a4a26, 0.75));
+  topMeat.position.y = 2.24; topMeat.scale.y = 0.62; roll.add(topMeat);
+  roll.add(cyl(0.045, 0.045, 2.9, MAT.metal, 0, 1.45, 0, 8)); // pincho
+  const knife = new THREE.Group(); knife.position.set(0.95, 1.5, 0.55); knife.rotation.z = 0.5; asador.add(knife);
+  knife.add(box(0.06, 1.15, 0.24, mat(0xd8dee2, 0.25), 0, 0.35, 0, false));
+  knife.add(box(0.11, 0.5, 0.14, mat(0x2b2f36), 0, -0.45, 0, false));
+  { const [wx, wz] = toWorld(-5.4, -5.0); addCollider(wx, wz, 1.05, 1.05); }
+  // Nevera de bebidas con latas de colores
+  const fridge = new THREE.Group(); fridge.position.set(6.6, 0, -5.1); g.add(fridge);
+  fridge.add(box(2.3, 3.6, 1.15, mat(0xe8ecee, 0.4), 0, 1.8, 0));
+  fridge.add(box(1.95, 3.1, 0.1, glassMat, 0, 1.85, 0.6, false, false));
+  for (let shelf = 0; shelf < 4; shelf++) for (let i = 0; i < 5; i++)
+    fridge.add(cyl(0.13, 0.13, 0.42, mat(pick([0xd94f3d, 0x2471a3, 0x27ae60, 0xf2c14e, 0x7d3c98]), 0.4),
+      -0.72 + i * 0.36, 0.75 + shelf * 0.78, 0.42, 9));
+  { const [wx, wz] = toWorld(6.6, -5.1); const swap = Math.abs(sin) > 0.5;
+    addCollider(wx, wz, swap ? 0.75 : 1.3, swap ? 1.3 : 0.75); }
+  // Mesas redondas con sillas y lámparas colgantes
+  for (const [tx, tz] of [[-5.4, 2.6], [5.4, 2.6], [-5.4, -0.7], [5.4, -0.7]]) {
+    g.add(cyl(0.95, 0.95, 0.12, mat(0xf6f2e8, 0.45), tx, 1.02, tz, 18));
+    g.add(cyl(0.09, 0.13, 1.0, MAT.metal, tx, 0.5, tz, 8));
+    g.add(cyl(0.3, 0.34, 0.16, mat(0xe8c98a, 0.7), tx + 0.3, 1.16, tz + 0.2, 12)); // dürüm en la mesa
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * Math.PI * 2 + tx;
+      const chair = box(0.55, 0.95, 0.55, trimMat, tx + Math.sin(a) * 1.45, 0.48, tz + Math.cos(a) * 1.45, false);
+      chair.rotation.y = a; g.add(chair);
+    }
+    const [wx, wz] = toWorld(tx, tz); addCollider(wx, wz, 0.85, 0.85);
+  }
+  for (const lx of [-4.5, 0, 4.5]) {
+    g.add(cyl(0.03, 0.03, 1.1, MAT.metal, lx, H - 0.55, 0.8, 6));
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 9),
+      new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffc37a, emissiveIntensity: 1.5 }));
+    lamp.position.set(lx, H - 1.25, 0.8); g.add(lamp);
+  }
+  for (const sx of [-2.6, 2.6]) { // macetas junto a la puerta
+    g.add(cyl(0.42, 0.34, 0.65, mat(0x9c4a32), sx, 0.33, D / 2 + 0.85, 10));
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), MAT.leaf);
+    bush.position.set(sx, 1.05, D / 2 + 0.85); bush.castShadow = true; g.add(bush);
+  }
+  g.position.set(cx, 0, cz); g.rotation.y = rot;
+  scene.add(g);
+  const [counterX, counterZ] = toWorld(0.6, -1.7);
+  const [ownerX, ownerZ] = toWorld(2.2, -5.0);
+  const kebab = { name, ownerName, cx, cz, rot, W, D, price: 6, roll, roofGroup, heatMat,
+    counter: { x: counterX, z: counterZ }, ownerSpot: { x: ownerX, z: ownerZ },
+    toLocal: (x, z) => { const dx = x - cx, dz = z - cz;
+      return [dx * cos - dz * sin, dx * sin + dz * cos]; } };
+  kebabs.push(kebab);
+  return kebab;
+}
+const inKebab = (k, x, z, m = 0) => { const [lx, lz] = k.toLocal(x, z);
+  return Math.abs(lx) < k.W / 2 + m && Math.abs(lz) < k.D / 2 + m; };
+const kebabAt = (x, z, m = 0) => kebabs.find(k => inKebab(k, x, z, m)) || null;
+{
+  const { cx, cz } = ALCANIZ;
+  scene.add(box(150, 0.14, 128, mat(0xcbb894), cx, 0.02, cz, false)); // explanada del pueblo
+  scene.add(box(78, 0.2, 58, MAT.plazaPaving, cx, 0.08, cz, false)); // plaza
+  // Fuente central con bancos, farolas y árboles
+  scene.add(cyl(4.6, 5.1, 0.8, MAT.stone, cx, 0.45, cz - 6, 22));
+  const fw = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.1, 0.3, 22), MAT.water);
+  fw.position.set(cx, 0.82, cz - 6); scene.add(fw);
+  scene.add(cyl(0.35, 0.55, 2.2, MAT.stone, cx, 1.6, cz - 6, 12));
+  addCollider(cx, cz - 6, 5.2, 5.2);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2;
+    pushInst('bench', cx + Math.cos(a) * 8.5, 0.45, cz - 6 + Math.sin(a) * 8.5, -a + Math.PI / 2); }
+  for (const [x, z] of [[cx - 34, cz - 24], [cx + 34, cz - 24], [cx - 34, cz + 14], [cx + 34, cz + 14], [cx - 18, cz + 20], [cx + 18, cz + 20]]) {
+    pushInst('lampPole', x, 2.6, z); pushInst('lampHead', x, 5.3, z);
+    pushInst('trunk', x + 3.2, 1.25, z + 2.4, 0, 1.1, 1.1, 1.1);
+    pushInst('canopy', x + 3.2, 3.9, z + 2.4, 0, 1.1, 1.1, 1.1);
+  }
+  // Colegiata de Santa María al norte de la plaza, con torre alta
+  {
+    const g = new THREE.Group();
+    g.add(box(20, 15, 24, mat(0xe2d2b2), 0, 7.5, 0));
+    const r = prismRoof(21, 4.6, 25, MAT.roofDark); r.rotation.y = Math.PI / 2; r.position.y = 15; g.add(r);
+    g.add(box(15, 17.5, 2.2, mat(0xd8c49c), 0, 8.75, 12.4));
+    const rose = new THREE.Mesh(new THREE.CircleGeometry(2.7, 24), mat(0x35507a));
+    rose.position.set(0, 12.4, 13.56); g.add(rose);
+    g.add(box(4.6, 6.8, 0.5, mat(0x4a2f1c), 0, 3.4, 13.5, false));
+    for (const sx of [-6, 6]) g.add(box(1.7, 9, 0.4, MAT.window, sx, 8, 13.5, false));
+    const s = sign(['COLEGIATA', 'SANTA MARÍA'], 11, 2.6, { font: 'bold 62px Georgia,serif' });
+    s.position.set(0, 9.6, 13.62); g.add(s);
+    g.add(box(6.5, 30, 6.5, mat(0xdcc7a2), -14.5, 15, 8)); // torre
+    g.add(box(7.3, 3.4, 7.3, mat(0xcbb28a), -14.5, 31.4, 8));
+    for (const [ox, oz] of [[0, 3.7], [0, -3.7], [3.7, 0], [-3.7, 0]])
+      g.add(box(2.2, 2.6, 0.4, mat(0x3a2c1e), -14.5 + ox, 31.4, 8 + oz, false));
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(4.9, 6.5, 4), MAT.roofDark);
+    spire.position.set(-14.5, 36.4, 8); spire.rotation.y = Math.PI / 4; spire.castShadow = true; g.add(spire);
+    g.position.set(cx, 0, cz - 72); scene.add(g);
+    addCollider(cx, cz - 72, 10.5, 12.5); addCollider(cx - 14.5, cz - 64, 3.8, 3.8);
+  }
+  // Castillo calatravo en miniatura sobre su cerro, al noreste
+  {
+    const hill = new THREE.Mesh(new THREE.CylinderGeometry(15, 21, 6, 20), mat(0x9a8468));
+    hill.position.set(cx + 62, 3, cz - 70); hill.receiveShadow = true; scene.add(hill);
+    scene.add(box(11, 13, 11, MAT.stoneDark, cx + 62, 12, cz - 70));
+    for (const [ox, oz] of [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5]]) {
+      scene.add(cyl(2.6, 3, 16, MAT.stoneDark, cx + 62 + ox, 13.5, cz - 70 + oz, 12));
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 3.2, 12), MAT.roofDark);
+      cap.position.set(cx + 62 + ox, 23.2, cz - 70 + oz); cap.castShadow = true; scene.add(cap);
+    }
+    const s = sign('CASTILLO CALATRAVO', 11, 1.8, { font: 'bold 60px Georgia,serif' });
+    s.position.set(cx + 62, 9, cz - 58.5); scene.add(s);
+    addCollider(cx + 62, cz - 70, 10, 10);
+  }
+  // Los 3 kebabs protagonistas, alrededor de la plaza
+  makeKebab(cx - 42, cz - 24, Math.PI / 2, 'KEBAB ALCAÑIZ', 0x2a7f62, 'Yusuf');
+  makeKebab(cx + 42, cz - 24, -Math.PI / 2, 'DÖNER PALACE', 0xb23a48, 'Emre');
+  makeKebab(cx, cz + 38, Math.PI, 'KEBAB EL CASTILLO', 0xe67e22, 'Karim');
+  // Casitas del pueblo alrededor de las calles
+  building(cx - 52, cz - 52, 15, 11, 9, Math.PI / 2);
+  building(cx - 52, cz + 18, 14, 11, 8, Math.PI / 2);
+  building(cx - 34, cz + 64, 15, 11, 10, Math.PI);
+  building(cx + 34, cz + 64, 14, 11, 8.5, Math.PI);
+  building(cx + 56, cz + 16, 15, 11, 9.5, -Math.PI / 2);
+  building(cx + 56, cz - 44, 14, 11, 8, -Math.PI / 2);
+  building(cx - 38, cz - 68, 15, 11, 9, 0);
+  building(cx + 34, cz - 68, 14, 11, 11, 0);
+  building(cx - 58, cz - 24, 12, 10, 7.5, Math.PI / 2);
+  building(cx + 58, cz + 44, 13, 10, 8, -Math.PI / 2);
+  building(cx - 58, cz + 46, 13, 10, 9, Math.PI / 2);
+  // Arco de bienvenida y señales de carretera
+  for (const dz of [-7, 7]) { scene.add(box(1.3, 7.5, 1.3, mat(0xdcc7a2), cx - 58, 3.75, cz + dz)); addCollider(cx - 58, cz + dz, 0.9, 0.9); }
+  const welcome = sign(['ALCAÑIZ 🥙', 'pueblo pequeño · 3 kebabs'], 17, 3.4,
+    { bg: '#7a1f2b', fg: '#ffe9a8', border: '#ffd166', font: 'bold 84px Arial,sans-serif', w: 1024, h: 240 });
+  welcome.position.set(cx - 58, 8.6, cz); welcome.rotation.y = Math.PI / 2; scene.add(welcome);
+  roadSign(575, 112, -Math.PI / 2, ['N-420 →', 'Alcañiz 🥙']);
+  roadSign(700, 32, -0.7, ['Alcañiz →', '3 kebabs 🥙']);
+  roadSign(cx - 66, cz + 12, Math.PI / 2, ['← N-420', 'Calanda']);
+  streetSign(cx - 30, cz + 22, 0, 'PLAZA DE ALCAÑIZ');
+  streetSign(cx + 12, cz - 46, 0, 'CALLE DE LA COLEGIATA');
+}
+
 // --- Vegetación -------------------------------------------------------------
 const peachTrees = [];
 function tree(x, z, kind, s = 1) {
@@ -855,6 +1101,40 @@ const mohamed = { ...mohamedPerson, bubble: mohamedBubble, shoutT: 0, hits: 0, s
 peds.push(mohamed);
 const MOHAMED_SPOTS = [[0, 20], [-34, -4], [-66, -6], [16, 28], [-14, 16]]; // plaza y Calle Mayor
 
+// --- Alcañiz: dependientes de los kebabs y vecinos --------------------------
+const ALCANIZ_SPOTS = [[800, -2], [782, -22], [818, -22], [800, 14], [776, 6], [824, 6], [800, -44]];
+for (const kebab of kebabs) {
+  const owner = makePerson({ skin: 0xa06a42, shirt: 0xf2f0e6, pants: 0x2b2f36, hair: 0x14100c, curly: true });
+  owner.hips.add(box(0.58, 0.62, 0.1, mat(0x7a1f2b), 0, 0.32, 0.2, false)); // delantal
+  owner.group.position.set(kebab.ownerSpot.x, 0, kebab.ownerSpot.z);
+  owner.group.rotation.y = kebab.rot;
+  scene.add(owner.group);
+  const bubble = makeBubble(); owner.group.add(bubble);
+  const ped = { ...owner, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    isKebabOwner: true, kebab, stationary: true, greetCd: 0,
+    x: kebab.ownerSpot.x, z: kebab.ownerSpot.z, tx: kebab.ownerSpot.x, tz: kebab.ownerSpot.z,
+    heading: kebab.rot, speed: 0, wait: 999, scared: 0, fallen: 0 };
+  kebab.owner = ped;
+  peds.push(ped);
+}
+for (let i = 0; i < 7; i++) {
+  const spot = ALCANIZ_SPOTS[i % ALCANIZ_SPOTS.length];
+  const p = makePerson({
+    skin: pick([0xe8b48c, 0xd99e72, 0xc98a5e, 0xa06a42]),
+    shirt: pick([0x457b9d, 0xe9c46a, 0x2a7f62, 0xd96c4f, 0xf2f0e6, 0x7a1f2b]),
+    pants: pick([0x2c3e63, 0x4a4a4a, 0x6b5a44]),
+    hair: pick([0x2a1c10, 0x4a2f1c, 0x8a8a8a, 0x14100c]),
+    dress: srand() < 0.3, curly: srand() < 0.25,
+  });
+  p.group.position.set(spot[0] + rand(-4, 4), 0, spot[1] + rand(-4, 4));
+  scene.add(p.group);
+  const bubble = makeBubble(); p.group.add(bubble);
+  peds.push({ ...p, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    isAlcaniz: true, chatCd: rand(2, 9),
+    x: p.group.position.x, z: p.group.position.z, tx: spot[0], tz: spot[1],
+    heading: rand(0, 6.28), speed: rand(1.1, 1.8), wait: rand(0, 3), scared: 0, fallen: 0 });
+}
+
 // --- Coches detallados ------------------------------------------------------
 const CAR_COLORS = [0xc0392b, 0x2471a3, 0xf2f0e6, 0x2b2b2b, 0x95a5a6, 0xe67e22, 0x27ae60, 0x7d3c98, 0xf1c40f, 0x5d8aa8];
 function makeCar(color, { police = false, van = false, tractor = false } = {}) {
@@ -929,6 +1209,7 @@ const ROUTES = [
   [[236, 90], [330, 210], [430, 360], [492, 500], [418, 352], [318, 202], [228, 96]],
   [[-186, -10], [-52, -8], [52, -8], [176, -2], [236, 82], [118, 76], [44, 70], [-116, 74], [-206, 76], [-192, 2]],
   [[60, 78], [96, 220], [72, 372], [56, 220], [48, 80]],
+  [[420, 106], [560, 126], [655, 78], [722, 10], [764, -10], [722, 18], [655, 88], [560, 136], [420, 116]],
 ];
 const cars = [];
 function addCar(x, z, heading, opts = {}) {
@@ -949,7 +1230,8 @@ for (let i = 0; i < 13; i++) {
 const PARKED = [[-34, 38, Math.PI / 2], [36, 38, -Math.PI / 2], [-96, -16, Math.PI / 2], [76, 6, Math.PI / 2],
   [-116, 58, 0], [118, 52, Math.PI], [-170, 44, Math.PI / 2], [150, 104, 0.4], [-70, 94, Math.PI / 2],
   [196, 8, 0], [-210, 92, Math.PI / 2], [44, -96, Math.PI / 2], [-140, -64, Math.PI / 2], [330, 62, Math.PI / 2],
-  [-392, -262, 0.4], [70, 348, 0], [212, 214, 0.5], [-86, -180, 0.2], [-150, 150, 0.3]];
+  [-392, -262, 0.4], [70, 348, 0], [212, 214, 0.5], [-86, -180, 0.2], [-150, 150, 0.3],
+  [780, 36, Math.PI / 2], [824, -46, 0], [756, 12, Math.PI / 2], [846, 24, Math.PI]];
 for (const [x, z, h] of PARKED) addCar(x, z, h, { van: srand() < 0.15, tractor: srand() < 0.12 });
 const policeCars = [];
 for (let i = 0; i < 4; i++) {
@@ -1272,6 +1554,21 @@ function makeTruck(label = 'LA CALANDINA') {
     peds.push({ ...boss, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false, isWorker: true, isBoss: true,
       x: CALANDINA.office.x, z: CALANDINA.office.z + 10, tx: CALANDINA.office.x, tz: CALANDINA.office.z + 10,
       heading: Math.PI, speed: 1.4, wait: 2, scared: 0, fallen: 0 });
+  }
+}
+// Vida de los kebabs: el rollo gira, la resistencia brilla y el tejado se
+// oculta cuando entras (casa de muñecas) para que la cámara no se rompa.
+function updateKebabs(dt, t) {
+  for (const k of kebabs) {
+    k.roll.rotation.y += dt * 0.9;
+    k.heatMat.emissiveIntensity = 2 + Math.sin(t * 6 + k.cx) * 0.55;
+    const inside = state.playing && !state.inCar && inKebab(k, playerState.x, playerState.z, 0.4);
+    k.roofGroup.visible = !inside;
+  }
+  if (playerKebabT > 0) {
+    playerKebabT -= dt;
+    player.armR.rotation.x = -2.15 + Math.sin(t * 7) * 0.16; // bocados
+    if (playerKebabT <= 0) playerKebab.visible = false;
   }
 }
 // Vida del complejo: carretillas, camión, cinta de calibrado y turno repetible
@@ -1770,7 +2067,6 @@ addEventListener('keydown', e => {
   }
   if (state.bigmap) { // con el mapa abierto solo se teletransporta o se cierra
     if (e.code === 'Tab' || e.code === 'KeyP' || e.code === 'Escape') toggleBigmap();
-    else if (e.code === 'Enter') confirmTeleport();
     else if (e.code === 'KeyM') toggleMute();
     return;
   }
@@ -2024,6 +2320,37 @@ function nearestCar(maxD = 5.6) {
 // en el lateral de la tienda y el carterismo, colocarse a la espalda.
 // Separadas quedan solo: puñetazo (F/👊), saltar/derrapar, claxon y sirena.
 const isBehindPed = p => Math.cos(Math.atan2(playerState.x - p.x, playerState.z - p.z) - p.heading) < -0.35;
+// Dürüm en la mano tras comprar en un kebab de Alcañiz (unos segundos)
+const playerKebab = new THREE.Group();
+{
+  const wrap = cyl(0.13, 0.17, 0.62, mat(0xe8c98a, 0.7), 0, 0, 0, 10);
+  wrap.rotation.x = 0.7; playerKebab.add(wrap);
+  const filling = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat(0x7dba4a, 0.8));
+  filling.position.set(0, 0.28, 0.12); playerKebab.add(filling);
+  playerKebab.position.set(0, -0.72, 0.22);
+  playerKebab.visible = false;
+  player.armR.add(playerKebab);
+}
+let playerKebabT = 0;
+function buyKebab(kebab) {
+  const owner = kebab.owner;
+  if (state.money < kebab.price) {
+    if (owner) shout(owner, '¡Sin dinero no hay kebab, amigo!', 2.4);
+    sfx.shout();
+    toast(`🥙 ${kebab.name}: el kebab cuesta ${kebab.price} € y llevas ${state.money} €. A recoger melocotones…`, 3.6);
+    return false;
+  }
+  state.money -= kebab.price;
+  const healed = Math.min(45, 100 - state.health);
+  state.health = Math.min(100, state.health + 45);
+  playerKebab.visible = true; playerKebabT = 4;
+  sfx.money(); setTimeout(() => sfx.pickup(), 220);
+  spawnParticles(playerState.x, 2, playerState.z, 0xe8c98a, 12, 2.2, 0.9);
+  if (owner) shout(owner, pick(['¡Buen provecho, amigo!', '¡Con salsa blanca!', '¡El mejor de Alcañiz!']), 2.4);
+  toast(`🥙 Te comes un kebab de ${kebab.name} (-${kebab.price} €). ${healed > 0 ? `+${Math.round(healed)} de salud. ` : ''}¡De categoría!`, 3.8);
+  updateHUD();
+  return true;
+}
 function calibratePress() {
   const step = currentStep();
   if (!step || !step.calibrate || state.calibCd > 0) return;
@@ -2058,6 +2385,10 @@ function contextAction() {
   }
   if (!step && dist2d(px, pz, CALANDINA.office.x, CALANDINA.office.z + 12) < 13)
     return { label: state.job ? 'Turno en marcha: sigue el marcador' : 'Hablar con el encargado · turno en La Calandina (+60 €)', run: startCalandinaJob };
+  // 1b · Kebab de Alcañiz: en el mostrador se compra con el mismo botón
+  for (const kebab of kebabs)
+    if (dist2d(px, pz, kebab.counter.x, kebab.counter.z) < 4.4)
+      return { label: `Comprar kebab en ${kebab.name} (${kebab.price} €, +salud)`, run: () => buyKebab(kebab) };
   // 2 · Coche
   const car = nearestCar();
   if (car) return {
@@ -2100,9 +2431,9 @@ function contextAction() {
     if (d < td) { td = d; talker = p; }
   }
   if (talker) return {
-    label: talker.isMohamed ? 'Hablar con Mohamed' : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
+    label: talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
     run: () => {
-      shout(talker, talker.isMohamed ? '¡Amego!' : talker.isBoss ? '¡A trabajar!' : talker.isWorker ? '¡Ojo con la carretilla!' : talker.isGuard ? 'Buenos días.' : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
+      shout(talker, talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? '¡A trabajar!' : talker.isWorker ? '¡Ojo con la carretilla!' : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
       sfx.shout();
     },
   };
@@ -2711,6 +3042,28 @@ function updatePeds(dt, t) {
       continue;
     }
     p.group.rotation.z = 0;
+    if (p.stationary) { // dependiente del kebab: tras el mostrador, saludando
+      p.greetCd = Math.max(0, (p.greetCd || 0) - dt);
+      const targetHeading = dPlayer < 9
+        ? Math.atan2(px - p.x, pz - p.z) : p.kebab.rot;
+      p.heading = angLerp(p.heading, targetHeading, dt * 4);
+      if (state.playing && !state.inCar && dPlayer < 6.5 && p.greetCd <= 0 && p.scared <= 0) {
+        shout(p, pick(['¡Pasa, amigo!', '¡Kebab, dürüm, falafel!', '¡Recién cortado del rollo!']), 2);
+        p.greetCd = 18;
+      }
+      p.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
+      p.group.rotation.y = p.heading;
+      animatePerson(p, 0, dt, t);
+      if (dPlayer < 9) p.armR.rotation.x = -0.7 + Math.sin(t * 3.2) * 0.18; // gesto de «pasa, pasa»
+      continue;
+    }
+    if (p.isAlcaniz && state.playing && dPlayer < 8) {
+      p.chatCd = Math.max(0, (p.chatCd || 0) - dt);
+      if (p.chatCd <= 0 && p.scared <= 0) {
+        shout(p, pick(['¡Tres kebabs tenemos!', 'El de la plaza, el mejor.', '¿Has probado el dürüm?', 'Alcañiz, capital del kebab 🥙']), 2.2);
+        p.chatCd = rand(14, 26);
+      }
+    }
     if (p.isGuard && state.wanted > 0 && dPlayer < 75 && state.playing) {
       // El guardia a pie persigue y puede detenerte si te quedas quieto
       p.heading = angLerp(p.heading, Math.atan2(px - p.x, pz - p.z), dt * 6);
@@ -2726,7 +3079,7 @@ function updatePeds(dt, t) {
       sp = 4.6;
     } else if (p.wait > 0) {
       p.wait -= dt;
-      if (p.wait <= 0) { const spot = pick(p.isMohamed ? MOHAMED_SPOTS : p.isWorker ? CALANDINA_SPOTS : PED_SPOTS); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
+      if (p.wait <= 0) { const spot = pick(p.isMohamed ? MOHAMED_SPOTS : p.isWorker ? CALANDINA_SPOTS : p.isAlcaniz ? ALCANIZ_SPOTS : PED_SPOTS); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
     } else {
       if (dist2d(p.x, p.z, p.tx, p.tz) < 2.2) p.wait = rand(1.5, 6);
       else { p.heading = angLerp(p.heading, Math.atan2(p.tx - p.x, p.tz - p.z), dt * 3.2); sp = p.speed; }
@@ -2880,7 +3233,8 @@ function updateCamera(dt) {
     if (speed > (state.inCar ? 4 : 2.2)) camYaw = angLerp(camYaw, heading + Math.PI, clamp(dt * (state.inCar ? 1.7 : 1.1), 0, 1));
   }
   const baseDist = [11, 6.5, 19][state.camMode] * (state.inCar ? 1.45 : 1);
-  const dist = clamp(baseDist + (camDist - 11) * 0.55, 4.5, 34);
+  let dist = clamp(baseDist + (camDist - 11) * 0.55, 4.5, 34);
+  if (!state.inCar && kebabAt(playerState.x, playerState.z, 0.4)) dist = Math.min(dist, 5.4); // dentro del kebab, cámara cerca
   const cx = focus.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
   const cz = focus.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
   const cy = focus.y + Math.sin(camPitch) * dist + 0.6;
@@ -2954,6 +3308,25 @@ function drawMinimap() {
       mm.fillStyle = '#14532d'; mm.fillText('🍑 LA CALANDINA', lx, ly + 3);
     }
   }
+  { // Alcañiz: plaza y sus 3 kebabs en el minimapa
+    mm.fillStyle = '#d9c9a8'; rect(ALCANIZ.cx - 72, ALCANIZ.cz - 62, ALCANIZ.cx + 72, ALCANIZ.cz + 66); mm.fill();
+    mm.fillStyle = '#cbb894'; rect(ALCANIZ.cx - 39, ALCANIZ.cz - 29, ALCANIZ.cx + 39, ALCANIZ.cz + 19); mm.fill();
+    for (const k of kebabs) {
+      const [kx, ky] = toMap(k.cx, k.cz);
+      mm.fillStyle = '#7a1f2b'; mm.strokeStyle = '#ffd166'; mm.lineWidth = 1.6;
+      mm.beginPath(); mm.arc(kx, ky, 6, 0, Math.PI * 2); mm.fill(); mm.stroke();
+      mm.font = 'bold 9px Arial'; mm.textAlign = 'center'; mm.fillStyle = '#ffe9a8';
+      mm.fillText('🥙', kx, ky + 3);
+    }
+    const [ax, ay] = toMap(ALCANIZ.cx, ALCANIZ.cz - 34);
+    if (ax > -50 && ax < S + 50 && ay > -20 && ay < S + 20) {
+      mm.font = 'bold 10px Arial'; mm.textAlign = 'center';
+      mm.fillStyle = 'rgba(255,252,240,.88)';
+      const w = mm.measureText('ALCAÑIZ 🥙').width;
+      mm.fillRect(ax - w / 2 - 3, ay - 8, w + 6, 15);
+      mm.fillStyle = '#7a1f2b'; mm.fillText('ALCAÑIZ 🥙', ax, ay + 3);
+    }
+  }
   for (const [x1, z1, x2, z2, w, type] of ROADS) {
     mm.strokeStyle = type === 'track' ? '#b39b6d' : '#e8e2d2';
     mm.lineWidth = Math.max(2, w * scale * 0.8);
@@ -2992,51 +3365,54 @@ function drawMinimap() {
   mm.textBaseline = 'alphabetic';
 }
 // --- Teletransporte mediante el mapa ----------------------------------------
-// Abrir el mapa (Tab / 🗺) y tocar una etiqueta/punto de lugar para
-// teletransportarse directamente allí; tocar cualquier otro punto lo marca
-// y se confirma con ⚡ (o doble clic directo). El destino se sanea:
+// Abrir el mapa (Tab / 🗺) y tocar una etiqueta/punto de lugar (o un botón
+// de destino rápido) para teletransportarse directamente allí. NO hay
+// teletransporte libre a cualquier punto: solo etiquetas, cada una con su
+// spawnpoint revisado en un buen sitio y mirando al lugar. El destino se sanea:
 // nunca dentro de un edificio, en agua profunda ni en una ladera imposible;
 // si el punto elegido no vale, se busca el punto libre más cercano. En coche
 // se viaja con el coche a la carretera más cercana. Las estrellas no se
 // borran: la Guardia Civil tendrá que venir hasta ti.
 const TELEPORT_DESTINATIONS = [
-  { name: 'Plaza de España', icon: '🥁', x: 0, z: 26 },
-  { name: 'Centro Buñuel', icon: '🎬', x: -84, z: -12 },
-  { name: 'Templo del Pilar', icon: '⛪', x: 152, z: -64 },
-  { name: 'La Calandina', icon: '🍑', x: 330, z: 365 },
-  { name: 'Huerta del Guadalope', icon: '🌳', x: 400, z: 60 },
-  { name: 'Almazara · aceite', icon: '🫒', x: -150, z: 150 },
-  { name: 'Los Arcos', icon: '🌉', x: 205, z: 224 },
-  { name: 'Puente Nuevo', icon: '🌉', x: 285, z: 78 },
-  { name: 'Embalse (orilla)', icon: '💧', x: 70, z: 344 },
-  { name: 'Desierto de Calanda', icon: '🌲', x: -392, z: -262 },
-  { name: 'Plaza de toros', icon: '🐂', x: 196, z: 60 },
-  { name: 'Monte Calvario', icon: '⛰', x: -222, z: -114 },
+  { name: 'Plaza de España', icon: '🥁', x: 0, z: 26, heading: Math.PI },
+  { name: 'Centro Buñuel', icon: '🎬', x: -84, z: -10, heading: Math.PI },
+  { name: 'Templo del Pilar', icon: '⛪', x: 146, z: -58, heading: 2.6 },
+  { name: 'La Calandina', icon: '🍑', x: 330, z: 365, heading: -Math.PI / 2 },
+  { name: 'Alcañiz 🥙', icon: '🥙', x: 800, z: 10, heading: Math.PI },
+  { name: 'Huerta del Guadalope', icon: '🌳', x: 424, z: 52, heading: -1.25 },
+  { name: 'Almazara · aceite', icon: '🫒', x: -150, z: 148, heading: 0 },
+  { name: 'Los Arcos', icon: '🌉', x: 196, z: 218, heading: 0.67 },
+  { name: 'Puente Nuevo', icon: '🌉', x: 250, z: 84, heading: 1.74 },
+  { name: 'Embalse (orilla)', icon: '💧', x: 178, z: 438, heading: -1.47 },
+  { name: 'Desierto de Calanda', icon: '🌲', x: -392, z: -262, heading: Math.PI },
+  { name: 'Plaza de toros', icon: '🐂', x: 160, z: 40, heading: Math.PI / 2 },
+  { name: 'Monte Calvario', icon: '⛰', x: -222, z: -114, heading: Math.PI },
 ];
 // Etiquetas del mapa completo: tocables con zona generosa. x/z = donde se
 // dibuja la etiqueta; ax/az = punto de llegada seguro junto al sitio.
 const MAP_LABELS = [
-  { x: 0, z: 4, text: 'PLAZA DE ESPAÑA', name: 'Plaza de España', ax: 0, az: 26 },
-  { x: -84, z: -34, text: 'Centro Buñuel', name: 'Centro Buñuel', ax: -84, az: -12 },
-  { x: 158, z: -92, text: 'Templo del Pilar', name: 'Templo del Pilar', ax: 152, az: -64 },
-  { x: -152, z: 30, text: 'Plaza de la Hoya', name: 'Plaza de la Hoya', ax: -152, az: 38 },
-  { x: -116, z: 50, text: 'Arco de San Roque', name: 'Arco de San Roque', ax: -116, az: 38 },
-  { x: 196, z: 40, text: 'Plaza de toros', name: 'Plaza de toros', ax: 196, az: 62 },
-  { x: -222, z: -128, text: 'Monte Calvario', name: 'Monte Calvario', ax: -222, az: -114 },
-  { x: 212, z: 238, text: 'Los Arcos', name: 'Los Arcos', ax: 205, az: 224 },
-  { x: 288, z: 62, text: 'Puente Nuevo', name: 'Puente Nuevo', ax: 285, az: 78 },
-  { x: 28, z: 452, text: 'EMBALSE', name: 'Embalse de Calanda (orilla)', ax: 70, az: 344 },
-  { x: -392, z: -288, text: 'DESIERTO', name: 'Desierto de Calanda', ax: -392, az: -262 },
-  { x: 400, z: 90, text: 'HUERTA · melocotón', name: 'Huerta del Guadalope', ax: 400, az: 60 },
-  { x: -150, z: 168, text: 'ALMAZARA · aceite', name: 'Almazara · aceite del Bajo Aragón', ax: -150, az: 150 },
-  { x: -330, z: 250, text: 'OLIVARES', name: 'Olivares', ax: -330, az: 250 },
-  { x: CALANDINA.cx, z: CALANDINA.cz, text: '🍑 LA CALANDINA', name: 'La Calandina', ax: 330, az: 365, color: '#14532d' },
-  { x: -380, z: 130, text: 'N-211', name: 'N-211', ax: -380, az: 108 },
-  { x: 430, z: 140, text: 'N-420', name: 'N-420 · a Alcañiz', ax: 430, az: 112 },
-  { x: -140, z: -330, text: 'A-1407 Andorra', name: 'A-1407 · a Andorra', ax: -122, az: -330 },
-  { x: 420, z: 380, text: 'A-226 Mas de las Matas', name: 'A-226 · a Mas de las Matas', ax: 424, az: 352 },
+  { x: 0, z: 4, text: 'PLAZA DE ESPAÑA', name: 'Plaza de España', ax: 0, az: 26, heading: Math.PI },
+  { x: -84, z: -34, text: 'Centro Buñuel', name: 'Centro Buñuel', ax: -84, az: -10, heading: Math.PI },
+  { x: 158, z: -92, text: 'Templo del Pilar', name: 'Templo del Pilar', ax: 146, az: -58, heading: 2.6 },
+  { x: -152, z: 30, text: 'Plaza de la Hoya', name: 'Plaza de la Hoya', ax: -152, az: 38, heading: Math.PI },
+  { x: -116, z: 50, text: 'Arco de San Roque', name: 'Arco de San Roque', ax: -116, az: 50, heading: Math.PI },
+  { x: 196, z: 40, text: 'Plaza de toros', name: 'Plaza de toros', ax: 160, az: 40, heading: Math.PI / 2 },
+  { x: -222, z: -128, text: 'Monte Calvario', name: 'Monte Calvario', ax: -222, az: -114, heading: Math.PI },
+  { x: 212, z: 238, text: 'Los Arcos', name: 'Los Arcos', ax: 196, az: 218, heading: 0.67 },
+  { x: 288, z: 62, text: 'Puente Nuevo', name: 'Puente Nuevo', ax: 250, az: 84, heading: 1.74 },
+  { x: 28, z: 452, text: 'EMBALSE', name: 'Embalse de Calanda (orilla)', ax: 178, az: 438, heading: -1.47 },
+  { x: -392, z: -288, text: 'DESIERTO', name: 'Desierto de Calanda', ax: -392, az: -262, heading: Math.PI },
+  { x: 400, z: 90, text: 'HUERTA · melocotón', name: 'Huerta del Guadalope', ax: 424, az: 52, heading: -1.25 },
+  { x: -150, z: 168, text: 'ALMAZARA · aceite', name: 'Almazara · aceite del Bajo Aragón', ax: -150, az: 148, heading: 0 },
+  { x: -330, z: 250, text: 'OLIVARES', name: 'Olivares', ax: -330, az: 250, heading: Math.PI / 2 },
+  { x: CALANDINA.cx, z: CALANDINA.cz, text: '🍑 LA CALANDINA', name: 'La Calandina', ax: 330, az: 365, heading: -Math.PI / 2, color: '#14532d' },
+  { x: ALCANIZ.cx, z: ALCANIZ.cz - 24, text: 'ALCAÑIZ 🥙', name: 'Alcañiz · plaza de los 3 kebabs', ax: 800, az: 10, heading: Math.PI, color: '#7a1f2b' },
+  { x: -380, z: 130, text: 'N-211', name: 'N-211', ax: -380, az: 108, heading: Math.PI / 2 },
+  { x: 430, z: 140, text: 'N-420', name: 'N-420 · a Alcañiz', ax: 430, az: 112, heading: 1.46 },
+  { x: -140, z: -330, text: 'A-1407 Andorra', name: 'A-1407 · a Andorra', ax: -122, az: -330, heading: Math.PI },
+  { x: 420, z: 380, text: 'A-226 Mas de las Matas', name: 'A-226 · a Mas de las Matas', ax: 424, az: 352, heading: 0.41 },
 ];
-const teleportSel = { hover: null, hoverLabel: null, dest: null }; // dest: {x,z,name,quick}
+const teleportSel = { hoverLabel: null }; // solo etiquetas: sin destino libre
 const RIVER_LINES = [
   { pts: [[300, -460], [292, -300], [300, -140], [288, 0], [292, 78], [262, 180], [215, 265], [150, 350], [70, 420]], half: 8.5 },
   { pts: [[-560, -40], [-420, 6], [-300, 34], [-180, 58], [-60, 66], [80, 70], [200, 76], [292, 78]], half: 5.5 },
@@ -3154,37 +3530,15 @@ function bigmapLabelAt(clientX, clientY) {
   return best;
 }
 function updateBigmapDestUI() {
-  const label = $('bigmap-dest'), btn = $('btn-teleport');
-  if (!label || !btn) return;
-  if (teleportSel.dest) {
-    label.textContent = `⚡ Destino: ${teleportSel.dest.name}` +
+  const label = $('bigmap-dest');
+  if (!label) return;
+  label.textContent = teleportSel.hoverLabel
+    ? `⚡ Toca la etiqueta para teletransportarte a ${teleportSel.hoverLabel.name}`
+    : '📍 Toca una etiqueta o un destino rápido para teletransportarte allí' +
       (state.inCar ? ' · con el coche' : '') +
       (state.wanted > 0 ? ' · las estrellas te siguen' : '');
-    btn.disabled = false;
-  } else if (teleportSel.hoverLabel) {
-    label.textContent = `⚡ Toca la etiqueta para teletransportarte a ${teleportSel.hoverLabel.name}`;
-    btn.disabled = true;
-  } else if (teleportSel.hover) {
-    label.textContent = `📍 ${teleportSel.hover.name} — toca para marcar destino`;
-    btn.disabled = true;
-  } else {
-    label.textContent = '📍 Toca una etiqueta para ir allí, o marca cualquier punto';
-    btn.disabled = true;
-  }
-  document.querySelectorAll('#bigmap-destinations button').forEach(b =>
-    b.classList.toggle('selected', !!teleportSel.dest && b.dataset.dest === teleportSel.dest.name));
 }
-function setBigmapDestination(x, z, name, quick = false) {
-  teleportSel.dest = { x, z, name: name || teleportPlaceName(x, z), quick };
-  updateBigmapDestUI();
-  if (state.bigmap) drawBigmap();
-  return teleportSel.dest;
-}
-function confirmTeleport() {
-  if (!teleportSel.dest) { toast('🗺 Marca primero un destino en el mapa.'); return false; }
-  return teleportTo(teleportSel.dest.x, teleportSel.dest.z, teleportSel.dest.name);
-}
-function teleportTo(x, z, name) {
+function teleportTo(x, z, name, arrivalHeading = null) {
   const blocked = teleportBlockedReason();
   if (blocked) { toast('🗺 ' + blocked); return false; }
   const car = state.inCar;
@@ -3209,6 +3563,7 @@ function teleportTo(x, z, name) {
     playerState.x = safe.x; playerState.z = safe.z;
     playerState.y = groundHeight(safe.x, safe.z);
     playerState.vy = 0; playerState.speed = 0; playerState.grounded = true;
+    if (arrivalHeading !== null && arrivalHeading !== undefined) playerState.heading = arrivalHeading; // mirando al lugar
     player.group.position.set(playerState.x, playerState.y, playerState.z);
     player.group.rotation.set(0, playerState.heading, 0);
   }
@@ -3238,39 +3593,23 @@ function teleportTo(x, z, name) {
   if (mapCanvas && mapCanvas.addEventListener) {
     mapCanvas.addEventListener('pointermove', e => {
       if (!state.bigmap || e.pointerType === 'touch') return;
-      const w = bigmapToWorld(e.clientX, e.clientY);
-      teleportSel.hover = { x: w.x, z: w.z, name: teleportPlaceName(w.x, w.z) };
       teleportSel.hoverLabel = bigmapLabelAt(e.clientX, e.clientY);
-      mapCanvas.style.cursor = teleportSel.hoverLabel ? 'pointer' : 'crosshair';
+      mapCanvas.style.cursor = teleportSel.hoverLabel ? 'pointer' : 'default';
       updateBigmapDestUI(); drawBigmap();
     });
     mapCanvas.addEventListener('pointerleave', () => {
-      teleportSel.hover = null; teleportSel.hoverLabel = null; updateBigmapDestUI();
+      teleportSel.hoverLabel = null; updateBigmapDestUI();
       if (state.bigmap) drawBigmap();
     });
     mapCanvas.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
-      // Tocar una etiqueta o punto de lugar: teletransporte directo a ese
-      // sitio (a su punto de llegada seguro). Tocar el resto del mapa
-      // marca destino libre para confirmar con ⚡.
+      // Solo etiquetas/puntos de lugar: tocar el resto del mapa no hace nada.
       const labelHit = bigmapLabelAt(e.clientX, e.clientY);
-      if (labelHit) {
-        setBigmapDestination(labelHit.ax, labelHit.az, labelHit.name, true);
-        confirmTeleport();
-        return;
-      }
-      const w = bigmapToWorld(e.clientX, e.clientY);
-      setBigmapDestination(w.x, w.z);
-    });
-    mapCanvas.addEventListener('dblclick', e => {
-      e.preventDefault(); e.stopPropagation();
-      const w = bigmapToWorld(e.clientX, e.clientY);
-      setBigmapDestination(w.x, w.z);
-      confirmTeleport();
+      if (labelHit) teleportTo(labelHit.ax, labelHit.az, labelHit.name, labelHit.heading);
+      else toast('🗺 Toca una etiqueta de lugar para teletransportarte allí.', 2.2);
     });
   }
-  const btnGo = $('btn-teleport'), btnClose = $('btn-bigmap-close');
-  if (btnGo) btnGo.onclick = e => { e.stopPropagation(); confirmTeleport(); };
+  const btnClose = $('btn-bigmap-close');
   if (btnClose) btnClose.onclick = e => { e.stopPropagation(); toggleBigmap(); };
   const destBox = $('bigmap-destinations');
   if (destBox && document.createElement) {
@@ -3279,7 +3618,7 @@ function teleportTo(x, z, name) {
       b.textContent = `${d.icon} ${d.name}`;
       b.dataset.dest = d.name;
       b.title = `Teletransportarse a ${d.name}`;
-      b.onclick = e => { e.stopPropagation(); setBigmapDestination(d.x, d.z, d.name, true); confirmTeleport(); };
+      b.onclick = e => { e.stopPropagation(); teleportTo(d.x, d.z, d.name, d.heading); };
       destBox.appendChild(b);
     }
   }
@@ -3307,6 +3646,18 @@ function drawBigmap() {
   g.fillRect(sx(269), sz(384), sx(335) - sx(269), sz(416) - sz(384));
   g.strokeStyle = '#14532d'; g.lineWidth = 2.5;
   g.strokeRect(sx(CALANDINA.minX), sz(CALANDINA.minZ), sx(CALANDINA.maxX) - sx(CALANDINA.minX), sz(CALANDINA.maxZ) - sz(CALANDINA.minZ));
+  // Alcañiz en el mapa completo: casco, plaza y sus 3 kebabs
+  g.fillStyle = '#d9c9a8'; g.fillRect(sx(ALCANIZ.cx - 72), sz(ALCANIZ.cz - 84), sx(ALCANIZ.cx + 84) - sx(ALCANIZ.cx - 72), sz(ALCANIZ.cz + 74) - sz(ALCANIZ.cz - 84));
+  g.fillStyle = '#cbb894'; g.fillRect(sx(ALCANIZ.cx - 39), sz(ALCANIZ.cz - 29), sx(ALCANIZ.cx + 39) - sx(ALCANIZ.cx - 39), sz(ALCANIZ.cz + 19) - sz(ALCANIZ.cz - 29));
+  g.strokeStyle = '#7a1f2b'; g.lineWidth = 2.5;
+  g.strokeRect(sx(ALCANIZ.cx - 72), sz(ALCANIZ.cz - 84), sx(ALCANIZ.cx + 84) - sx(ALCANIZ.cx - 72), sz(ALCANIZ.cz + 74) - sz(ALCANIZ.cz - 84));
+  for (const k of kebabs) {
+    g.fillStyle = '#7a1f2b'; g.strokeStyle = '#ffd166'; g.lineWidth = 2;
+    g.beginPath(); g.arc(sx(k.cx), sz(k.cz), 8, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.font = 'bold 11px Arial'; g.textAlign = 'center'; g.fillStyle = '#ffe9a8';
+    g.fillText('🥙', sx(k.cx), sz(k.cz) + 4);
+  }
+  g.font = 'bold 15px Arial'; g.textAlign = 'center';
   g.font = 'bold 15px Arial'; g.textAlign = 'center';
   const label = (x, z, txt, color = '#2c2416') => { g.fillStyle = 'rgba(255,252,240,.78)'; const w = g.measureText(txt).width; g.fillRect(sx(x) - w / 2 - 4, sz(z) - 12, w + 8, 19); g.fillStyle = color; g.fillText(txt, sx(x), sz(z) + 3); };
   // Etiquetas tocables: se resaltan al pasar el ratón/dedo por encima y al
@@ -3330,26 +3681,6 @@ function drawBigmap() {
   }
   const step = currentStep();
   if (step) { g.fillStyle = '#ffd166'; g.strokeStyle = '#7a5210'; g.lineWidth = 2.5; g.beginPath(); g.arc(sx(step.x), sz(step.z), 13, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = '#7a5210'; g.font = 'bold 16px Arial'; g.fillText('!', sx(step.x), sz(step.z) + 5); }
-  if (teleportSel.hover && !teleportSel.dest && !teleportSel.hoverLabel) {
-    const hx = sx(teleportSel.hover.x), hy = sz(teleportSel.hover.z);
-    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(hx - 11, hy); g.lineTo(hx + 11, hy);
-    g.moveTo(hx, hy - 11); g.lineTo(hx, hy + 11);
-    g.stroke();
-    g.beginPath(); g.arc(hx, hy, 7, 0, Math.PI * 2); g.stroke();
-  }
-  if (teleportSel.dest) {
-    const dx = sx(teleportSel.dest.x), dy = sz(teleportSel.dest.z);
-    const pulse = 13 + Math.sin(performance.now() * 0.008) * 2.5;
-    g.strokeStyle = '#ffd166'; g.lineWidth = 3;
-    g.beginPath(); g.arc(dx, dy, pulse, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#ffd166'; g.strokeStyle = '#7a5210'; g.lineWidth = 2;
-    g.beginPath(); g.arc(dx, dy, 10, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.font = 'bold 13px Arial'; g.textAlign = 'center'; g.fillText('⚡', dx, dy + 4.5);
-    g.font = 'bold 14px Arial';
-    label(teleportSel.dest.x, teleportSel.dest.z - 34, '⚡ ' + teleportSel.dest.name, '#7a5210');
-  }
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
   g.fillStyle = '#fff'; g.strokeStyle = '#222'; g.lineWidth = 2.5;
   g.beginPath(); g.arc(sx(px), sz(pz), 8, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -3400,6 +3731,7 @@ function animate(now) {
     updatePeds(dt, t);
     updatePolice(dt, t);
     updateCalandina(dt, t);
+    updateKebabs(dt, t);
     updateMissions(dt);
     updateZoneAndPoi();
     if (state.health < 100 && state.wanted === 0 && !introActive()) state.health = Math.min(100, state.health + dt * 0.55);
@@ -3413,7 +3745,7 @@ function animate(now) {
     const a = t * 0.07;
     camera.position.set(Math.sin(a) * 85, 34 + Math.sin(t * 0.16) * 6, 10 + Math.cos(a) * 85);
     camera.lookAt(0, 7, -8);
-    updateTraffic(dt); updatePeds(dt, t); updateCalandina(dt, t);
+    updateTraffic(dt); updatePeds(dt, t); updateCalandina(dt, t); updateKebabs(dt, t);
   }
   if (marker.visible) {
     ringM.scale.setScalar(1 + Math.sin(t * 4) * 0.13);
@@ -3441,7 +3773,7 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   CALANDINA, forklifts, beltPeaches, updateCalandina, startCalandinaJob, calibratePress,
   contextAction, interact, collectMissionPickup, currentStep, startMission, completeStep, updateMissions,
   minimapDelta, drawMinimap, drawBigmap, setCamYaw: v => { camYaw = v; }, get camYaw() { return camYaw; },
-  TELEPORT_DESTINATIONS, MAP_LABELS, bigmapLabelAt, teleportSel, teleportTo, confirmTeleport, setBigmapDestination,
+  TELEPORT_DESTINATIONS, MAP_LABELS, bigmapLabelAt, teleportSel, teleportTo, ALCANIZ, kebabs, inKebab, kebabAt, buyKebab, updateKebabs,
   findSafeTeleport, isSafeTeleportPoint, teleportInWater, teleportPlaceName,
   bigmapToWorld, toggleBigmap, teleportBlockedReason, inWater, policeCars,
   get calandinaTruck() { return calandinaTruck; } };

@@ -62,25 +62,41 @@ ningún delito se activa por accidente al pasar.
 
 ### Teletransporte mediante el mapa ⚡
 
-Abre el mapa completo con `Tab` o el botón 🗺. Las **etiquetas y puntos
-de lugar** del mapa (Plaza de España, Centro Buñuel, La Calandina, el
-embalse…) son tocables, con zona de toque generosa y resaltado al pasar
-por encima: **tocar una etiqueta te teletransporta directamente a ese
-lugar**, a su punto de llegada seguro junto al sitio. También puedes
-**tocar cualquier otro punto** para marcar destino libre (al pasar el
-ratón ves el nombre de la zona más cercana) y confirmar con el botón
-**⚡ Teletransportarse** o con `Enter`; el doble clic va directo. Y hay
-**botones de destino rápido** que también van directos: Plaza de España, Centro
-Buñuel, Templo del Pilar, La Calandina, huerta, almazara, Los Arcos, Puente
+Abre el mapa completo con `Tab` o el botón 🗺. El teletransporte es
+**solo mediante etiquetas**: las **etiquetas y puntos de lugar** del mapa
+(Plaza de España, Centro Buñuel, La Calandina, Alcañiz 🥙, el embalse…)
+son tocables, con zona de toque generosa y resaltado al pasar por encima, y
+**tocar una etiqueta te teletransporta directamente a ese lugar**. Tocar
+cualquier otro punto del mapa ya no hace nada. También hay **botones de
+destino rápido** que van directos: Plaza de España, Centro Buñuel, Templo
+del Pilar, La Calandina, Alcañiz 🥙, huerta, almazara, Los Arcos, Puente
 Nuevo, orilla del embalse, Desierto, plaza de toros y Monte Calvario.
 
-El destino siempre es seguro: apareces en suelo firme a la altura del
-terreno, y si marcas dentro de un edificio, en el río o en el embalse, el
-juego te deja en el **punto libre más cercano** (con aviso). Si vas **en
-coche, viajas con el coche** a la carretera más cercana, parado y bien
-orientado. Las **estrellas no se borran**: la Guardia Civil tendrá que
-venir hasta ti. Durante la escena de Mohamed o una conversación, el
+Cada etiqueta tiene su **spawnpoint revisado en un buen sitio** y llegas
+**mirando al lugar**: en la plaza frente a la iglesia, en la puerta de La
+Calandina mirando al complejo, en la orilla del embalse mirando al agua, a
+la entrada de la huerta, frente a la almazara, en el mirador de Los Arcos,
+junto al convento del Desierto, en la plaza de Alcañiz frente a los kebabs…
+Si vas **en coche, viajas con el coche** a la carretera más cercana, parado
+y bien orientado. Las **estrellas no se borran**: la Guardia Civil tendrá
+que venir hasta ti. Durante la escena de Mohamed o una conversación, el
 teletransporte queda bloqueado, y el marcador de misión no se pierde.
+
+### Alcañiz 🥙
+
+Al noreste, siguiendo la N-420 (con señales de carretera y tráfico que va
+y viene), está **Alcañiz**: un pueblo muy pequeño en esta recreación, con su
+plaza con fuente, la colegiata de Santa María con su torre, el castillo
+calatravo en alto, casitas, vecinos que comentan el tema… y **3 kebabs**
+alrededor de la plaza: **Kebab Alcañiz**, **Döner Palace** y **Kebab El
+Castillo**. Se puede **entrar caminando** en los tres: dentro hay mostrador
+con vitrina de ingredientes, menú con precios, mesas y sillas, nevera de
+bebidas y el **rollo de carne girando en su asador**, con la resistencia al
+rojo vivo, el cuchillo y la bandeja de virutas. El dependiente saluda y,
+con el botón de **Acción/E junto al mostrador**, compras un kebab por
+**6 €** que recupera salud (y te lo comes con el dürüm en la mano). Aparece
+en el minimapa, en el mapa completo con su etiqueta **ALCAÑIZ 🥙** de
+teletransporte, como zona al entrar y con su cartel de punto de interés.
 
 ## Escena inicial: Mohamed 🚬
 
@@ -193,7 +209,7 @@ reapareces en la Plaza de España.
   con la cámara, el jugador siempre mira hacia arriba, con cono de visión y
   la N orbitando por el borde; el mapa completo de `Tab` sigue fijo con el
   norte arriba), zona actual,
-  salud, dinero, reloj, estrellas, velocidad, carteles de 21 lugares
+  salud, dinero, reloj, estrellas, velocidad, carteles de 22 lugares
   históricos y mapa completo con rótulos.
 - **Rendimiento**: instancing para árboles, ventanas, farolas y marcas
   viales; niebla y DPR limitado para ir fluido en un portátil normal.
@@ -223,7 +239,7 @@ README.md    Este archivo
 - [ ] Semana Santa: procesión y rompida multitudinaria en la plaza.
 - [ ] Barcas en el embalse y pesca en el Guadalope.
 - [ ] Más vehículos: moto y cosechadora.
-- [ ] Recados entre pueblos (Andorra, Mas de las Matas, Alcañiz).
+- [ ] Recados entre pueblos (Andorra y Mas de las Matas; Alcañiz ya está, con sus kebabs).
 
 ## Licencia
 
