@@ -21,8 +21,9 @@ function angLerp(a, b, t) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d 
 
 const SAVE_KEY = 'bunuel-city-v1';
 const MUTE_KEY = 'bunuel-city-muted';
-const MISSION_BOX_KEY = 'bunuel-city-mission-box';
-function loadMissionBox() { try { return localStorage.getItem(MISSION_BOX_KEY) === '1'; } catch (e) { return false; } }
+// El objetivo/diálogo de misión arranca SIEMPRE oculto en cada sesión:
+// no se recuerda «visible» entre sesiones (se limpia la preferencia antigua).
+try { localStorage.removeItem('bunuel-city-mission-box'); } catch (e) {}
 function loadMuted() { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { return false; } }
 const state = {
   playing: false, paused: false, bigmap: false, muted: loadMuted(),
@@ -32,7 +33,7 @@ const state = {
   heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
   mohamedDone: false, // escena inicial del cigarro ya superada
   job: null, jobCd: 0, calibCd: 0, // turno repetible en La Calandina y minijuego de calibrado
-  missionBoxOpen: loadMissionBox(), // objetivo oculto por defecto; 📜/J lo despliega
+  missionBoxOpen: false, lastDialog: null, dialogForce: false, // objetivo/diálogo ocultos por defecto; 📜/J los despliega
   eyes: new Set(), photos: new Set(), playTime: 0, // coleccionables y progreso
   radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0,
 };
@@ -2713,7 +2714,15 @@ const braking = () => keys.Space || touchBtn.brake;
 // --- HUD --------------------------------------------------------------------
 let toastT = 0;
 function toast(msg, dur = 3.2) { const el = $('toast'); el.textContent = msg; el.classList.remove('hidden'); toastT = dur; }
-function showDialog(lines) { state.dialogQueue.push(...lines); }
+// Diálogos de misión: NO se muestran solos. Quedan guardados y solo se ven
+// al desplegar con 📜/J. Con { force:true } (conversación activa, p. ej.
+// Mohamed) se muestran mientras dura y luego se esconden solos.
+function showDialog(lines, opts = {}) {
+  for (const [name, text] of lines) {
+    state.lastDialog = [name, text];
+    state.dialogQueue.push({ name, text, force: !!opts.force });
+  }
+}
 function updateHUD() {
   $('money').textContent = state.money + ' €' + (state.loot > 0 ? ` (botín ${state.loot} €)` : '');
   $('health-fill').style.width = clamp(state.health, 0, 100) + '%';
@@ -2756,9 +2765,22 @@ function objectiveToast(msg = '📜 Nuevo objetivo · pulsa 📜 o J para verlo'
 }
 function toggleMissionBox(force) {
   state.missionBoxOpen = force !== undefined ? force : !state.missionBoxOpen;
-  try { localStorage.setItem(MISSION_BOX_KEY, state.missionBoxOpen ? '1' : '0'); } catch (e) {}
   $('btn-mission').classList.remove('has-new');
-  if (state.missionBoxOpen) $('objective-toast').classList.add('hidden');
+  if (state.missionBoxOpen) {
+    $('objective-toast').classList.add('hidden');
+    // Al desplegar se ve también el diálogo de misión guardado, al instante
+    if (state.dialogQueue.length && state.dialogT <= 0) updateMissions(0);
+    else if (state.lastDialog && state.dialogT <= 0) {
+      const [name, text] = state.lastDialog;
+      $('dialog-name').textContent = name;
+      $('dialog-text').textContent = text;
+      $('dialog').classList.remove('hidden');
+      state.dialogT = clamp(3.2 + text.length * 0.045, 4, 9);
+    }
+  } else {
+    $('dialog').classList.add('hidden'); // al esconder, fuera también el diálogo
+    state.dialogT = 0; state.dialogForce = false;
+  }
   updateHUD();
 }
 function fmtPlayTime(sec) {
@@ -2808,7 +2830,7 @@ function teleportBlockedReason() {
   if (!state.playing) return 'Empieza la partida para usar el mapa.';
   if (introActive()) return 'Ahora no: Mohamed está esperando tu respuesta…';
   if (state.paused) return 'Cierra la pausa para abrir el mapa.';
-  if (state.dialogQueue.length || state.dialogT > 0) return 'Espera a que termine la conversación para teletransportarte.';
+  if (state.dialogForce && state.dialogT > 0) return 'Espera a que termine la conversación para teletransportarte.';
   return '';
 }
 function toggleBigmap() {
@@ -2917,16 +2939,24 @@ function collectMissionPickup(i) {
 }
 function updateMissions(dt) {
   const step = currentStep();
-  if (state.dialogQueue.length && state.dialogT <= 0) {
-    const [name, text] = state.dialogQueue.shift();
-    $('dialog-name').textContent = name;
-    $('dialog-text').textContent = text;
+  // Solo se muestra el diálogo si el jugador lo desplegó (📜/J) o si es una
+  // conversación activa forzada (Mohamed). Si no, espera guardado, invisible.
+  if (state.dialogQueue.length && state.dialogT <= 0 &&
+      (state.missionBoxOpen || state.dialogQueue[0].force)) {
+    const d = state.dialogQueue.shift();
+    state.dialogForce = d.force;
+    $('dialog-name').textContent = d.name;
+    $('dialog-text').textContent = d.text;
     $('dialog').classList.remove('hidden');
-    state.dialogT = clamp(3.2 + text.length * 0.045, 4, 9);
+    state.dialogT = clamp(3.2 + d.text.length * 0.045, 4, 9);
   }
   if (state.dialogT > 0) {
     state.dialogT -= dt;
-    if (state.dialogT <= 0 && !state.dialogQueue.length) $('dialog').classList.add('hidden');
+    if (state.dialogT <= 0) {
+      state.dialogForce = false;
+      if (!state.dialogQueue.length || !(state.missionBoxOpen || state.dialogQueue[0].force))
+        $('dialog').classList.add('hidden');
+    }
   }
   if (!step) return;
   if (state.missionTimer >= 0) {
@@ -3318,7 +3348,7 @@ function resetProgress() {
   state.eyes = new Set(); state.photos = new Set(); state.playTime = 0;
   state.fishCaught = 0; state.drumPlays = 0; state.petancaWins = 0; state.racesDone = 0;
   if (typeof syncEyes === 'function') syncEyes();
-  state.dialogQueue = []; state.dialogT = 0;
+  state.dialogQueue = []; state.dialogT = 0; state.lastDialog = null; state.dialogForce = false; state.missionBoxOpen = false;
   $('dialog').classList.add('hidden'); $('choice').classList.add('hidden');
   $('death-screen').classList.add('hidden'); $('fade').style.opacity = 0;
   exitCar(true); clearPickups(); marker.visible = false;
@@ -3366,7 +3396,7 @@ function chooseIntro(yes) {
     intro.phase = 'give';
   } else {
     intro.phase = 'angry';
-    showDialog([['Mohamed', '¿Cómo que no, amigo?']]);
+    showDialog([['Mohamed', '¿Cómo que no, amigo?']], { force: true });
     shout(mohamed, '¿Cómo que no?', 2.2); sfx.shout();
   }
 }
@@ -3379,8 +3409,8 @@ function finishIntro() {
   state.mohamedDone = true;
   save();
   mohamed.tx = -34; mohamed.tz = -4; mohamed.wait = 0; mohamed.greetCd = 25;
-  showDialog([['Mohamed', 'Gracias, amigo.'],
-    ['Buñuel City', 'Mundo libre: pasea, pesca, toca el tambor, busca los 30 ojos de Buñuel 👁 o haz lo que quieras. Las misiones de la historia son secundarias y sin prisas: el objetivo va oculto y lo ves con 📜 o la tecla J.']]);
+  showDialog([['Mohamed', 'Gracias, amigo.']], { force: true });
+  showDialog([['Buñuel City', 'Mundo libre: pasea, pesca, toca el tambor, busca los 30 ojos de Buñuel 👁 o haz lo que quieras. Las misiones de la historia son secundarias y sin prisas: el objetivo va oculto y lo ves con 📜 o la tecla J.']]);
   startMission(0); // la historia queda en segundo plano
 }
 function syncMohamed(sp, dt, t) {
@@ -4556,6 +4586,8 @@ function startGame(continueSave) {
     }
   } else state.mohamedDone = false;
   state.playing = true;
+  state.missionBoxOpen = false; // cada sesión empieza sin cuadro de misión
+  $('mission-box').classList.add('hidden'); $('dialog').classList.add('hidden');
   $('start-screen').classList.add('hidden');
   $('hud').classList.remove('hidden');
   if ('ontouchstart' in window) $('touch').classList.remove('hidden');

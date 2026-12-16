@@ -122,7 +122,8 @@ cargas una partida guardada en la que ya le diste el cigarro, no se repite.
 ## Mundo libre primero 🌍
 
 El **mundo libre y detallado manda**; las misiones son secundarias y sin
-prisas. El cuadro de objetivo va **oculto por defecto**: cuando llega un
+prisas. El cuadro de objetivo y el diálogo de misión van **ocultos por
+defecto en cada sesión** (nunca aparecen solos en pantalla): cuando llega un
 objetivo nuevo aparece un aviso breve («📜 Nuevo objetivo») y lo despliegas
 con el botón 📜 o la tecla `J` solo si quieres verlo. El marcador del
 minimapa sigue visible siempre. Los temporizadores de misión ya no castigan:
