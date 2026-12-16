@@ -1,0 +1,1889 @@
+// ============================================================================
+// BUÑUEL CITY — La ciudad de Buñuel. Sandbox 3D original en el navegador.
+// Recreación estilizada de Calanda (Teruel), pueblo natal de Luis Buñuel,
+// con Three.js. Todo procedural: sin assets externos (salvo Three.js por
+// CDN) y sin IP de ninguna saga comercial. Historia y lugares reales del
+// pueblo integrados en una cadena de misiones con Buñuel como hilo conductor.
+// Coordenadas: X = este, Z = sur (el norte es -Z), Y = arriba. 1 unidad ≈ 1 m.
+// ============================================================================
+import * as THREE from 'three';
+
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist2d = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+let _seed = 1234567;
+const srand = () => { _seed = (_seed * 16807) % 2147483647; return (_seed - 1) / 2147483646; };
+const srange = (a, b) => a + srand() * (b - a);
+function angLerp(a, b, t) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
+
+const SAVE_KEY = 'bunuel-city-v1';
+const state = {
+  playing: false, paused: false, bigmap: false, muted: false,
+  money: 60, health: 100, wanted: 0, wantedTimer: 0,
+  time: 10.2, mission: 0, step: 0, missionTimer: -1, collected: 0,
+  inCar: null, bust: 0, zone: '', poi: null, dialogQueue: [], dialogT: 0, camMode: 0,
+};
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time })); } catch (e) {} }
+function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
+
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.6 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87bfe8);
+scene.fog = new THREE.Fog(0xa8c8e8, 260, 900);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 1600);
+camera.position.set(0, 30, 60);
+const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x8a7a5a, 0.85);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d8, 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -130; sun.shadow.camera.right = 130;
+sun.shadow.camera.top = 130; sun.shadow.camera.bottom = -130;
+sun.shadow.camera.near = 10; sun.shadow.camera.far = 700;
+sun.shadow.bias = -0.0006;
+scene.add(sun); scene.add(sun.target);
+const plazaLight = new THREE.PointLight(0xffc37a, 0, 70, 1.6);
+plazaLight.position.set(0, 9, 6); scene.add(plazaLight);
+
+const MAT = {
+  window: new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.25, metalness: 0.4, emissive: 0xffb45e, emissiveIntensity: 0 }),
+  door: new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 }),
+  stone: new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 1 }),
+  stoneDark: new THREE.MeshStandardMaterial({ color: 0x8d7c62, roughness: 1 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.95 }),
+  roof: new THREE.MeshStandardMaterial({ color: 0x9c4a32, roughness: 1 }),
+  roofDark: new THREE.MeshStandardMaterial({ color: 0x7c3a28, roughness: 1 }),
+  asphalt: new THREE.MeshStandardMaterial({ color: 0x3d4046, roughness: 1 }),
+  sidewalk: new THREE.MeshStandardMaterial({ color: 0xb9b2a4, roughness: 1 }),
+  plazaPaving: new THREE.MeshStandardMaterial({ color: 0xcbb894, roughness: 1 }),
+  sand: new THREE.MeshStandardMaterial({ color: 0xdcc493, roughness: 1 }),
+  water: new THREE.MeshStandardMaterial({ color: 0x2e7fa8, roughness: 0.15, metalness: 0.35, transparent: true, opacity: 0.88 }),
+  trunk: new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x4d7c3a, roughness: 1 }),
+  pine: new THREE.MeshStandardMaterial({ color: 0x2f5d3a, roughness: 1 }),
+  olive: new THREE.MeshStandardMaterial({ color: 0x7d9070, roughness: 1 }),
+  peachLeaf: new THREE.MeshStandardMaterial({ color: 0x5d9440, roughness: 1 }),
+  lampHead: new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffc37a, emissiveIntensity: 0 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x555c66, roughness: 0.5, metalness: 0.7 }),
+};
+const matCache = new Map();
+function mat(color, rough = 0.95) {
+  const k = color + '/' + rough;
+  if (!matCache.has(k)) matCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough }));
+  return matCache.get(k);
+}
+function textTexture(lines, { w = 512, h = 160, bg = '#f5efe0', fg = '#33241a', font = 'bold 64px Georgia,serif', border = '#8a6a44' } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  if (border) { g.strokeStyle = border; g.lineWidth = 10; g.strokeRect(6, 6, w - 12, h - 12); }
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = font;
+  const ls = Array.isArray(lines) ? lines : [lines];
+  ls.forEach((ln, i) => g.fillText(ln, w / 2, h * (i + 1) / (ls.length + 1) + 2, w - 36));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function sign(lines, w, h, opts) {
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+    new THREE.MeshStandardMaterial({ map: textTexture(lines, opts), roughness: 0.85, side: THREE.DoubleSide }));
+}
+function box(w, h, d, material, x = 0, y = 0, z = 0, cast = true, recv = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv;
+  return m;
+}
+function cyl(rt, rb, h, material, x = 0, y = 0, z = 0, seg = 14) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), material);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function prismRoof(w, h, d, material) {
+  const hw = w / 2, hd = d / 2;
+  const v = new Float32Array([
+    -hw, 0, -hd, hw, 0, -hd, 0, h, -hd,
+    hw, 0, hd, -hw, 0, hd, 0, h, hd,
+    -hw, 0, hd, -hw, 0, -hd, 0, h, -hd, -hw, 0, hd, 0, h, -hd, 0, h, hd,
+    hw, 0, -hd, hw, 0, hd, 0, h, hd, hw, 0, -hd, 0, h, hd, 0, h, -hd,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(v, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, material);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+
+// ============================================================ CARTOGRAFÍA ===
+// Recreación estilizada pero reconocible de Calanda: norte arriba (-Z),
+// Plaza de España en el origen. Distancias comprimidas para jugar el término.
+const WORLD = { minX: -560, maxX: 560, minZ: -460, maxZ: 560 };
+const colliders = [];
+function addCollider(x, z, hw, hd, rot = 0) { colliders.push({ x, z, hw, hd, rot, cos: Math.cos(-rot), sin: Math.sin(-rot) }); }
+
+const ROADS = [
+  [-560, 120, -300, 96, 11, 'road', 'N-211'], [-300, 96, -120, 78, 11, 'road', 'N-211'],
+  [-120, 78, 60, 74, 11, 'road', 'N-420'], [60, 74, 240, 86, 11, 'road', 'N-420'],
+  [240, 86, 420, 110, 11, 'road', 'N-420'], [420, 110, 560, 130, 11, 'road', 'N-420'],
+  [-60, 74, -86, -140, 10, 'road', 'A-1407'], [-86, -140, -120, -330, 10, 'road', 'A-1407'],
+  [-120, -330, -150, -460, 10, 'road', 'A-1407'],
+  [240, 86, 330, 210, 10, 'road', 'A-226'], [330, 210, 430, 360, 10, 'road', 'A-226'],
+  [430, 360, 500, 520, 10, 'road', 'A-226'],
+  [60, 74, 96, 220, 8, 'road', 'Camino del embalse'], [96, 220, 70, 380, 8, 'road', 'Camino del embalse'],
+  [-86, -140, -240, -210, 7, 'track', 'Camino del Desierto'], [-240, -210, -380, -270, 7, 'track', 'Camino del Desierto'],
+  [-190, -6, -46, -4, 8, 'street', 'Calle Mayor'], [46, -4, 180, 2, 8, 'street', 'Calle Mayor'],
+  [-46, -4, -52, -120, 7, 'street', 'Calle de la Iglesia'], [-52, -120, -86, -140, 7, 'street', ''],
+  [30, 18, 44, 74, 7, 'street', 'Calle Zaragoza'],
+  [-110, -6, -116, 78, 7, 'street', 'Calle San Roque'],
+  [110, 0, 118, 80, 7, 'street', 'Calle del Pilar'],
+  [-190, -6, -210, 80, 7, 'street', 'Calle de la Hoya'],
+  [-210, 80, -120, 78, 7, 'street', ''],
+  [-160, -70, 90, -84, 7, 'street', 'Calle del Calvario'],
+  [-160, -70, -190, -6, 7, 'street', ''],
+  [90, -84, 110, 0, 7, 'street', ''],
+  [-52, -120, 60, -128, 7, 'street', 'Calle Alta'],
+  [60, -128, 118, -60, 7, 'street', ''],
+  [180, 2, 240, 86, 7, 'street', 'Avenida del Guadalope'],
+  [240, 86, 330, 70, 9, 'bridge', 'Puente Nuevo'],
+  [330, 70, 430, 40, 7, 'track', 'Camino de la huerta'],
+  [118, 80, 180, 150, 7, 'track', 'Camino de la huerta'],
+  [-116, 78, -180, 170, 7, 'track', 'Camino de los olivos'],
+];
+const roadNameAt = (x, z) => {
+  let best = '', bd = 14;
+  for (const r of ROADS) {
+    const dx = r[2] - r[0], dz = r[3] - r[1], L2 = dx * dx + dz * dz;
+    const t = clamp(((x - r[0]) * dx + (z - r[1]) * dz) / L2, 0, 1);
+    const d = dist2d(x, z, r[0] + dx * t, r[1] + dz * t);
+    if (d < bd && r[6]) { bd = d; best = r[6]; }
+  }
+  return best;
+};
+const ZONES = [
+  [0, 6, 52, 'Plaza de España'], [-120, -4, 70, 'Calle Mayor'], [70, -2, 60, 'Calle Mayor'],
+  [150, -50, 70, 'Templo del Pilar'], [-150, 30, 60, 'Plaza de la Hoya'],
+  [-116, 40, 45, 'Arco de San Roque'], [40, 45, 45, 'Calle Zaragoza'],
+  [-40, -95, 65, 'Barrio Alto'], [0, -60, 70, 'Casco histórico'],
+  [-215, -120, 95, 'Monte Calvario'], [300, 150, 130, 'Huerta del Guadalope'],
+  [380, 20, 110, 'Huerta del Guadalope'], [-260, 220, 140, 'Olivares'],
+  [210, 240, 90, 'Los Arcos'], [285, 78, 55, 'Puente Nuevo'],
+  [40, 430, 150, 'Embalse de Calanda'], [-390, -285, 150, 'Desierto de Calanda'],
+  [-120, -300, 90, 'A-1407 · a Andorra'], [400, 320, 110, 'A-226 · a Mas de las Matas'],
+  [-380, 105, 110, 'N-211'], [420, 115, 110, 'N-420 · a Alcañiz'],
+  [150, 130, 70, 'Cooperativa del melocotón'], [-150, 168, 70, 'Almazara · aceite del Bajo Aragón'], [-60, 130, 80, 'Salida de Andorra'],
+];
+const POIS = [
+  { x: 0, z: -26, r: 30, name: 'Ayuntamiento de Calanda', desc: 'Casa consistorial renacentista de piedra, con su lonja de arcos sobre la Plaza de España, corazón del pueblo.' },
+  { x: 34, z: -30, r: 30, name: 'Iglesia de Nuestra Señora de la Esperanza', desc: 'Templo barroco sin torre: se remata con una espadaña. Su plaza es el escenario de la Rompida de la Hora.' },
+  { x: -38, z: -22, r: 26, name: 'Casa Buñuel', desc: 'Aquí nació en 1900 Luis Buñuel, uno de los cineastas más influyentes del siglo XX. Los tambores de su pueblo suenan en varias de sus películas.' },
+  { x: -84, z: -22, r: 28, name: 'Centro Buñuel Calanda (CBC)', desc: 'En la Casa Fortón-Cascajares, calle Mayor 48: museo y espacio dedicado a la obra de Luis Buñuel, con su famoso ojo de «Un perro andaluz» (1929).' },
+  { x: 158, z: -78, r: 42, name: 'Templo del Pilar', desc: 'Levantado en memoria de Miguel Pellicer, el «cojo de Calanda», a quien la tradición atribuye el milagro del Pilar de 1640: recuperó la pierna amputada.' },
+  { x: 132, z: -46, r: 30, name: 'Museo Miguel Pellicer', desc: 'Cuenta la historia de Pellicer y del milagro de 1640, uno de los relatos más conocidos de Aragón.' },
+  { x: 182, z: -112, r: 46, name: 'Restos del castillo calatravo', desc: 'Calanda fue encomienda de la Orden de Calatrava. Del castillo que dominaba el Guadalope quedan lienzos y torres sobre el cerro.' },
+  { x: -152, z: 34, r: 34, name: 'Plaza de la Hoya · Casa Allanegui', desc: 'Plaza recogida del casco con la Casa Allanegui, antigua casa del Conde de Sástago.' },
+  { x: 52, z: 40, r: 26, name: 'La Nevera', desc: 'Pozo de nieve de la calle Zaragoza: aquí se guardaba el hielo recogido en invierno para conservar alimentos y refrescar el verano.' },
+  { x: -116, z: 38, r: 28, name: 'Arco de San Roque', desc: 'Arco de entrada al casco histórico, dedicado a San Roque, protector frente a las epidemias.' },
+  { x: -66, z: -108, r: 34, name: 'Casa de Cultura', desc: 'Antiguo convento de Capuchinos, hoy biblioteca y espacio cultural del pueblo.' },
+  { x: 196, z: 44, r: 44, name: 'Plaza de toros', desc: 'Coso calandino, escenario de las fiestas del Pilar (12 de octubre) y de los festejos populares.' },
+  { x: -222, z: -128, r: 70, name: 'Monte Calvario', desc: 'Cerro con ermita y vía crucis; mirador sobre el pueblo, la huerta y el Guadalope.' },
+  { x: 212, z: 238, r: 60, name: 'Acueducto de Los Arcos', desc: 'Acueducto que salva el barranco para llevar el agua de riego a la huerta. Ingeniería al servicio del melocotón.' },
+  { x: 288, z: 78, r: 44, name: 'Puente Nuevo', desc: 'Cruza el río Guadalope hacia la huerta de melocotoneros, la gran riqueza agrícola de Calanda.' },
+  { x: 150, z: 128, r: 46, name: 'Cooperativa del melocotón', desc: 'El melocotón tardío de Calanda tiene denominación de origen: se embolsa en el árbol y madura hasta bien entrado el otoño.' },
+  { x: 30, z: 418, r: 90, name: 'Embalse de Calanda', desc: 'Aguas del Guadalope entre las sierras de Peñas Blancas y la Ginebrosa: regadío, pesca y atardeceres.' },
+  { x: -392, z: -288, r: 80, name: 'Desierto de Calanda', desc: 'Pinar y convento carmelita al noroeste del término: silencio, pinos y romero a un paseo del pueblo.' },
+  { x: -150, z: 168, r: 44, name: 'Almazara · Aceite del Bajo Aragón', desc: 'El aceite de oliva virgen extra del Bajo Aragón tiene denominación de origen: empeltre y arbequina de los olivares que rodean Calanda, molidos en la almazara.' },
+  { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
+];
+function groundHeight(x, z) {
+  let h = 0;
+  const hill = (cx, cz, r, hh) => { const d = dist2d(x, z, cx, cz); if (d < r) h = Math.max(h, hh * (0.5 + 0.5 * Math.cos(Math.PI * d / r))); };
+  hill(-222, -128, 120, 17);
+  hill(168, -92, 105, 13);
+  hill(-420, 330, 190, 26); hill(430, 430, 210, 30); hill(-90, 520, 240, 22);
+  hill(500, -260, 200, 20); hill(-500, -80, 180, 16);
+  if (x > 238 && x < 332 && Math.abs(z - (86 - (x - 240) * 0.174)) < 7) h = Math.max(h, 3.2);
+  return h;
+}
+
+// ============================================================ CONSTRUCCIÓN ==
+const instanced = { window: [], balcony: [], trunk: [], canopy: [], pine: [], olive: [], peach: [], lampPole: [], lampHead: [], bench: [], bin: [], cone: [], dash: [] };
+function pushInst(kind, x, y, z, rotY = 0, sx = 1, sy = 1, sz = 1) { instanced[kind].push({ x, y, z, rotY, sx, sy, sz }); }
+function buildInstanced(kind, geo, material, cast = false) {
+  const list = instanced[kind]; if (!list.length) return;
+  const im = new THREE.InstancedMesh(geo, material, list.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  list.forEach((it, i) => {
+    e.set(0, it.rotY, 0); q.setFromEuler(e); v.set(it.x, it.y, it.z); s.set(it.sx, it.sy, it.sz);
+    m4.compose(v, q, s); im.setMatrixAt(i, m4);
+  });
+  im.castShadow = cast; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true;
+  scene.add(im);
+}
+{
+  const geo = new THREE.PlaneGeometry(1500, 1400, 90, 84);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, colors = [];
+  const cDry = new THREE.Color(0xb59a68), cGreen = new THREE.Color(0x7d9a52),
+        cHuerta = new THREE.Color(0x5f8f42), cRock = new THREE.Color(0x9a8468), tmp = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i) + 40;
+    pos.setZ(i, z);
+    const h = groundHeight(x, z);
+    pos.setY(i, h - 0.08);
+    tmp.copy(cDry);
+    if (x > 190 && z > -40 && z < 320) tmp.lerp(cHuerta, 0.75);
+    if (x < -160 && z > 90) tmp.lerp(cGreen, 0.45);
+    if (x < -240 && z < -140) tmp.lerp(cGreen, 0.6);
+    if (h > 9) tmp.lerp(cRock, clamp((h - 9) / 18, 0, 0.85));
+    const n = 0.94 + srand() * 0.12;
+    colors.push(tmp.r * n, tmp.g * n, tmp.b * n);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
+for (let i = 0; i < 26; i++) {
+  const x = srange(250, 500), z = srange(-30, 300), w = srange(34, 70), d = srange(26, 54);
+  const p = box(w, 0.14, d, mat(pick([0x679a44, 0x74a84c, 0x598a3c, 0x86b356])), x, 0.02, z, false);
+  p.rotation.y = srange(-0.06, 0.06); scene.add(p);
+}
+{
+  const plaza = box(96, 0.18, 62, MAT.plazaPaving, 0, 0.05, 4, false); scene.add(plaza);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8, 0.5, 26), MAT.stone);
+  ring.position.set(0, 0.3, 10); ring.receiveShadow = true; scene.add(ring);
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 6.8, 0.25, 26), MAT.water);
+  water.position.set(0, 0.55, 10); scene.add(water);
+  scene.add(cyl(0.5, 0.8, 2.6, MAT.stone, 0, 1.6, 10));
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 10), MAT.stone);
+  top.position.set(0, 3.3, 10); top.castShadow = true; scene.add(top);
+  addCollider(0, 10, 8, 8);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; pushInst('bench', Math.cos(a) * 13, 0.45, 10 + Math.sin(a) * 13, -a + Math.PI / 2); }
+}
+const waterMeshes = [];
+function river(points, width) {
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x1, z1] = points[i], [x2, z2] = points[i + 1];
+    const len = dist2d(x1, z1, x2, z2), ang = Math.atan2(x2 - x1, z2 - z1);
+    const seg = box(width, 0.3, len + width * 0.6, MAT.water, (x1 + x2) / 2, 0.12, (z1 + z2) / 2, false);
+    seg.rotation.y = ang; scene.add(seg); waterMeshes.push(seg);
+    const bank = box(width + 7, 0.12, len + width * 0.6, mat(0x8fae62), (x1 + x2) / 2, 0.0, (z1 + z2) / 2, false);
+    bank.rotation.y = ang; scene.add(bank);
+  }
+}
+river([[300, -460], [292, -300], [300, -140], [288, 0], [292, 78], [262, 180], [215, 265], [150, 350], [70, 420]], 17);
+river([[-560, -40], [-420, 6], [-300, 34], [-180, 58], [-60, 66], [80, 70], [200, 76], [292, 78]], 11);
+{
+  const embalse = new THREE.Mesh(new THREE.CircleGeometry(118, 36), MAT.water);
+  embalse.rotation.x = -Math.PI / 2; embalse.position.set(28, 0.35, 452); embalse.scale.set(1.25, 0.82, 1);
+  scene.add(embalse); waterMeshes.push(embalse);
+  const dam = box(150, 7, 10, MAT.stoneDark, 28, 3, 362); dam.rotation.y = 0.08; scene.add(dam);
+  addCollider(28, 362, 76, 6, 0.08);
+}
+{
+  for (const [x1, z1, x2, z2, w, type] of ROADS) {
+    const len = dist2d(x1, z1, x2, z2), ang = Math.atan2(x2 - x1, z2 - z1);
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+    const yBase = type === 'bridge' ? 3.05 : 0.06;
+    if (type === 'street' || type === 'road') {
+      const sw = box(w + 4.6, 0.16, len + w * 0.5, MAT.sidewalk, mx, yBase, mz, false);
+      sw.rotation.y = ang; scene.add(sw);
+    }
+    const road = box(w, type === 'bridge' ? 0.5 : 0.14, len + w * 0.55,
+      type === 'track' ? mat(0xa8895e) : MAT.asphalt, mx, yBase + 0.06, mz, false);
+    road.rotation.y = ang; scene.add(road);
+    if (type === 'bridge') {
+      for (const s of [-1, 1]) {
+        const rail = box(0.35, 1.05, len, MAT.metal, mx + Math.cos(ang) * s * (w / 2 - 0.3), yBase + 0.8, mz - Math.sin(ang) * s * (w / 2 - 0.3));
+        rail.rotation.y = ang; scene.add(rail);
+      }
+      for (let i = 1; i < 4; i++) scene.add(cyl(1.6, 2.1, 3.4, MAT.stoneDark, lerp(x1, x2, i / 4), 1.2, lerp(z1, z2, i / 4)));
+    }
+    if (type !== 'track') {
+      const n = Math.floor(len / 9);
+      for (let i = 1; i < n; i++) { const t = i / n; pushInst('dash', lerp(x1, x2, t), yBase + 0.16, lerp(z1, z2, t), ang); }
+    }
+    if ((type === 'street' || type === 'road') && Math.abs(mx) < 300 && Math.abs(mz) < 220) {
+      const n = Math.floor(len / 34);
+      for (let i = 0; i <= n; i++) {
+        const t = n ? i / n : 0.5, s = i % 2 ? 1 : -1;
+        const lx = lerp(x1, x2, t) + Math.cos(ang) * s * (w / 2 + 1.6);
+        const lz = lerp(z1, z2, t) - Math.sin(ang) * s * (w / 2 + 1.6);
+        if (dist2d(lx, lz, 0, 10) < 12) continue;
+        pushInst('lampPole', lx, 2.6, lz); pushInst('lampHead', lx, 5.3, lz);
+      }
+    }
+  }
+  const zebra = (x, z, rot) => {
+    for (let i = -2; i <= 2; i++) {
+      const s = box(0.75, 0.05, 3.6, MAT.white, x + Math.cos(rot) * i * 1.5, 0.2, z - Math.sin(rot) * i * 1.5, false);
+      s.rotation.y = rot; scene.add(s);
+    }
+  };
+  zebra(-52, 14, 0); zebra(52, 14, 0); zebra(-116, 62, Math.PI / 2); zebra(44, 58, 0); zebra(118, 64, 0); zebra(-160, -72, Math.PI / 2);
+}
+
+// --- Edificio genérico del casco -------------------------------------------
+const FACADE_COLORS = [0xe8dcc4, 0xdfc9a8, 0xd9b48f, 0xcfa07e, 0xe6d3b3, 0xd8c3a5, 0xc9a689, 0xf0e6d2, 0xb98a68];
+function building(x, z, w, d, h, rot = 0, opts = {}) {
+  const g = new THREE.Group();
+  const color = opts.color || pick(FACADE_COLORS);
+  g.add(box(w, h, d, opts.material || mat(color), 0, h / 2, 0));
+  if (opts.flat) g.add(box(w + 0.5, 0.4, d + 0.5, MAT.roofDark, 0, h + 0.2, 0));
+  else {
+    const r = prismRoof(w + 0.7, clamp(Math.min(w, d) * 0.34, 1.4, 3.4), d + 0.7, opts.roofMat || (srand() < 0.5 ? MAT.roof : MAT.roofDark));
+    r.position.y = h; if (w < d) r.rotation.y = Math.PI / 2; g.add(r);
+  }
+  g.add(box(w + 0.24, 0.9, d + 0.24, MAT.stoneDark, 0, 0.45, 0, false));
+  g.add(box(w + 0.3, 0.32, d + 0.3, MAT.white, 0, h - 0.15, 0, false));
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const baseY = (opts.onHill ? groundHeight(x, z) - 0.4 : 0);
+  const toWorld = (lx, ly, lz) => [x + lx * cos + lz * sin, ly + baseY, z - lx * sin + lz * cos];
+  g.add(box(1.5, 2.6, 0.18, MAT.door, opts.doorX || 0, 1.3, d / 2 + 0.05, false));
+  const floors = Math.max(1, Math.floor(h / 3));
+  const cols = Math.max(1, Math.floor(w / 3.1));
+  for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) {
+    const lx = cols === 1 ? 0 : -w / 2 + (c + 0.5) * (w / cols);
+    const ly = 2.1 + f * 2.9; if (ly > h - 0.8) continue;
+    if (f === 0 && Math.abs(lx - (opts.doorX || 0)) < 1.4) continue;
+    const [wx, wy, wz] = toWorld(lx, ly, d / 2 + 0.07);
+    pushInst('window', wx, wy, wz, rot);
+    if (f > 0 && srand() < 0.55) { const [bx, by, bz] = toWorld(lx, ly - 1.05, d / 2 + 0.55); pushInst('balcony', bx, by, bz, rot); }
+    if (w > 13 && srand() < 0.7) { const [sx2, sy2, sz2] = toWorld(w / 2 + 0.07, ly, srange(-d / 3, d / 3)); pushInst('window', sx2, sy2, sz2, rot + Math.PI / 2); }
+  }
+  if (opts.awning) {
+    const aw = box(w * 0.8, 0.12, 2.1, mat(opts.awning), 0, 3.05, d / 2 + 1.0);
+    aw.rotation.x = 0.32; g.add(aw);
+    g.add(box(w * 0.72, 2.3, 0.16, MAT.window, 0, 1.35, d / 2 + 0.06, false));
+  }
+  if (opts.sign) { const s = sign(opts.sign, Math.min(w * 0.85, 11), 1.5, opts.signOpts); s.position.set(0, h - 1.1, d / 2 + 0.14); g.add(s); }
+  g.position.set(x, baseY, z);
+  g.rotation.y = rot;
+  scene.add(g);
+  if (!opts.noCollider) addCollider(x, z, w / 2 + 0.25, d / 2 + 0.25, rot);
+  return g;
+}
+function streetRow(x1, z1, x2, z2, side, gap = 0) {
+  const len = dist2d(x1, z1, x2, z2), ang = Math.atan2(x2 - x1, z2 - z1);
+  let t = gap;
+  while (t < len - 6) {
+    const w = srange(8, 15), d = srange(8, 12), h = srange(6, 13.5);
+    const cx = lerp(x1, x2, (t + w / 2) / len) + Math.cos(ang) * side * (d / 2 + 6.4);
+    const cz = lerp(z1, z2, (t + w / 2) / len) - Math.sin(ang) * side * (d / 2 + 6.4);
+    if (dist2d(cx, cz, 0, 4) > 58)
+      building(cx, cz, w, d, h, ang + (side > 0 ? -Math.PI / 2 : Math.PI / 2),
+        { awning: srand() < 0.22 ? pick([0xb23a48, 0x2a7f62, 0xe9c46a, 0x457b9d]) : null });
+    t += w + srange(0.4, 2.4);
+  }
+}
+streetRow(-190, -6, -52, -5, -1); streetRow(-190, -6, -52, -5, 1, 14);
+streetRow(52, -4, 180, 2, -1); streetRow(52, -4, 180, 2, 1, 10);
+streetRow(-52, -110, -46, -16, -1); streetRow(-52, -110, -46, -16, 1);
+streetRow(-160, -70, 90, -84, -1); streetRow(-160, -70, 90, -84, 1, 30);
+streetRow(-116, 8, -116, 70, -1); streetRow(-116, 8, -116, 70, 1);
+streetRow(36, 26, 44, 66, 1); streetRow(112, 10, 118, 72, -1);
+streetRow(-204, 6, -210, 72, 1); streetRow(-52, -120, 56, -128, -1);
+streetRow(-60, 84, 40, 80, 1, 8); streetRow(-60, 84, 40, 80, -1, 20);
+for (let i = 0; i < 46; i++) {
+  const x = srange(-205, 165), z = pick([srange(-118, -92), srange(-58, -34), srange(22, 58)]);
+  if (dist2d(x, z, 0, 4) < 62) continue;
+  let nearRoad = false;
+  for (const r of ROADS) {
+    const dx = r[2] - r[0], dz = r[3] - r[1], L2 = dx * dx + dz * dz;
+    const tt = clamp(((x - r[0]) * dx + (z - r[1]) * dz) / L2, 0, 1);
+    if (dist2d(x, z, r[0] + dx * tt, r[1] + dz * tt) < 13) { nearRoad = true; break; }
+  }
+  if (nearRoad) continue;
+  building(x, z, srange(8, 14), srange(8, 12), srange(6, 12), pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]) + srange(-0.05, 0.05));
+}
+
+// --- Monumentos y edificios singulares ------------------------------------
+// Ayuntamiento renacentista con lonja de arcos
+{
+  const g = new THREE.Group();
+  g.add(box(34, 11, 13, mat(0xdcc7a2), 0, 5.5, 0));
+  const r = prismRoof(35, 3.6, 14, MAT.roof); r.position.y = 11; g.add(r);
+  for (let i = 0; i < 7; i++) {
+    const x = -14.4 + i * 4.8;
+    const arch = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.5, 16, 1, false, 0, Math.PI), MAT.stoneDark);
+    arch.rotation.set(Math.PI / 2, 0, Math.PI / 2); arch.position.set(x, 3.6, 6.6); g.add(arch);
+    g.add(box(3.2, 3.6, 0.3, mat(0x4a3826), x, 1.8, 6.55, false));
+    if (i < 6) g.add(cyl(0.42, 0.5, 4.4, MAT.stone, x + 2.4, 2.2, 6.7));
+    pushInst('window', -6 + x, 8.2, -19.4, 0, 1.25, 1.5, 1);
+  }
+  g.add(box(30, 0.5, 1.6, MAT.stone, 0, 5.4, 7));
+  const s = sign('AYUNTAMIENTO', 13, 1.7, { font: 'bold 72px Georgia,serif' }); s.position.set(0, 10, 6.75); g.add(s);
+  g.add(box(4.4, 7, 4.4, mat(0xdcc7a2), 0, 14, 0));
+  const clock = new THREE.Mesh(new THREE.CircleGeometry(1.35, 24), mat(0xf8f4e6));
+  clock.position.set(0, 15.4, 2.26); g.add(clock);
+  const hand = box(0.12, 1.05, 0.06, mat(0x222222), 0.25, 15.65, 2.32, false); hand.rotation.z = -0.7; g.add(hand);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(3.6, 3.2, 4), MAT.roofDark);
+  cap.position.y = 19.1; cap.rotation.y = Math.PI / 4; cap.castShadow = true; g.add(cap);
+  g.add(cyl(0.06, 0.06, 5, MAT.metal, -9, 14.5, 4));
+  g.add(box(2.6, 1.5, 0.06, mat(0xf2c230), -7.6, 16.2, 4, false));
+  g.add(box(2.6, 0.5, 0.08, mat(0xc0392b), -7.6, 16.2, 4, false));
+  g.position.set(-6, 0, -26); scene.add(g); addCollider(-6, -26, 17.5, 7);
+}
+// Iglesia de Nuestra Señora de la Esperanza: SIN torre, con espadaña
+{
+  const g = new THREE.Group();
+  g.add(box(17, 14, 30, mat(0xe2d2b2), 0, 7, 0));
+  const r = prismRoof(18, 5, 31, MAT.roofDark); r.rotation.y = Math.PI / 2; r.position.y = 14; g.add(r);
+  g.add(box(13, 16.5, 2.2, mat(0xd8c49c), 0, 8.25, 15.4));
+  const rose = new THREE.Mesh(new THREE.CircleGeometry(2.5, 24), mat(0x35507a));
+  rose.position.set(0, 11.5, 16.56); g.add(rose);
+  const roseRing = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.28, 8, 24), MAT.stone);
+  roseRing.position.copy(rose.position); g.add(roseRing);
+  g.add(box(4.4, 6.4, 0.5, mat(0x4a2f1c), 0, 3.2, 16.5, false));
+  const archTop = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18, 1, false, 0, Math.PI), mat(0x4a2f1c));
+  archTop.rotation.set(Math.PI / 2, 0, Math.PI / 2); archTop.position.set(0, 6.4, 16.5); g.add(archTop);
+  g.add(box(9, 7.5, 1.6, mat(0xd8c49c), 0, 19.6, 15.2));
+  for (const bx of [-2.4, 2.4]) {
+    g.add(box(2.3, 3.6, 1.8, mat(0x3a2c1e), bx, 20.2, 15.2, false));
+    const bell = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.6, 12), mat(0x8a6a34, 0.45));
+    bell.position.set(bx, 20.1, 15.9); bell.castShadow = true; g.add(bell);
+  }
+  const ped = prismRoof(10, 2.2, 2.2, MAT.roofDark); ped.position.set(0, 23.3, 15.2); g.add(ped);
+  g.add(cyl(0.07, 0.07, 2.6, MAT.metal, 0, 26.4, 15.2));
+  g.add(box(1.5, 0.14, 0.14, MAT.metal, 0, 26.9, 15.2, false));
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) g.add(box(1.6, 10, 2.6, mat(0xd0ba92), s * 9, 5, -11 + i * 7.4));
+  const s = sign(['NTRA. SRA. DE', 'LA ESPERANZA'], 9, 2.4, { font: 'bold 58px Georgia,serif' });
+  s.position.set(0, 8.6, 16.62); g.add(s);
+  g.position.set(34, 0, -42); scene.add(g); addCollider(34, -42, 9.5, 16.5);
+}
+// Casa Buñuel y Centro Buñuel Calanda
+building(-40, -24, 15, 12, 11, 0, { color: 0xe9d9bc, sign: 'CASA BUÑUEL', signOpts: { font: 'bold 76px Georgia,serif' } });
+building(-84, -24, 19, 13, 12.5, 0, { color: 0xdcc39e, sign: ['CENTRO BUÑUEL', 'CALANDA · CBC'], signOpts: { bg: '#1c2438', fg: '#f5efe0', border: '#e9c46a', font: 'bold 62px Georgia,serif' }, awning: 0x1c2438 });
+{
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(1.7, 20, 14), mat(0xf8f4ea, 0.35));
+  eye.scale.set(1.35, 0.8, 0.55); eye.position.set(-84, 14.6, -16.6); eye.castShadow = true; scene.add(eye);
+  const iris = new THREE.Mesh(new THREE.CircleGeometry(0.62, 18), mat(0x2c4a73, 0.3));
+  iris.position.set(-84, 14.6, -15.62); scene.add(iris);
+  const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.3, 14), mat(0x101418, 0.3));
+  pupil.position.set(-84, 14.6, -15.6); scene.add(pupil);
+  const s = sign('BUÑUEL CITY', 12, 1.9, { bg: '#1c2438', fg: '#ffd166', border: '#e9c46a', font: 'bold 80px Georgia,serif' });
+  s.position.set(0, 12.6, -18.9); scene.add(s);
+}
+for (const [x, z, rot] of [[-62, 12, Math.PI], [64, -20, 0], [88, 16, Math.PI], [-128, -22, 0], [128, -16, 0]]) {
+  building(x, z, 16, 12, 12, rot, { color: 0xe3d0ac });
+  const shield = cyl(0.85, 0.85, 0.22, mat(0x9c4a32), x, 8.6, z + (rot === 0 ? 6.2 : -6.2), 18);
+  shield.rotation.x = Math.PI / 2; scene.add(shield);
+}
+// Templo del Pilar con cúpula y Museo Pellicer
+{
+  const g = new THREE.Group(); const baseY = groundHeight(158, -78);
+  g.add(box(16, 11, 24, mat(0xe6d6b4), 0, 5.5, 0));
+  const r = prismRoof(17, 4, 25, MAT.roof); r.rotation.y = Math.PI / 2; r.position.y = 11; g.add(r);
+  g.add(cyl(4.6, 5.2, 4.5, mat(0xdcc7a2), 0, 14.5, -3, 18));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(4.7, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x4f7d8c, 0.55));
+  dome.position.set(0, 16.7, -3); dome.castShadow = true; g.add(dome);
+  g.add(cyl(0.5, 0.7, 2.4, mat(0xdcc7a2), 0, 22.2, -3));
+  g.add(box(4, 6, 0.5, mat(0x4a2f1c), 0, 3, 12.1, false));
+  const s = sign('TEMPLO DEL PILAR', 11, 1.7, { font: 'bold 64px Georgia,serif' }); s.position.set(0, 8.4, 12.2); g.add(s);
+  g.position.set(158, baseY - 0.5, -78); g.rotation.y = -0.35; scene.add(g);
+  addCollider(158, -78, 9, 13, -0.35);
+  building(130, -44, 15, 11, 8.5, -0.3, { color: 0xe9dcc0, sign: ['MUSEO MIGUEL', 'PELLICER'], signOpts: { font: 'bold 60px Georgia,serif' }, onHill: true });
+}
+// Restos del castillo calatravo
+{
+  const wall = (x, z, w, h, rot) => { const m = box(w, h, 2.2, MAT.stoneDark, x, groundHeight(x, z) + h / 2 - 0.6, z); m.rotation.y = rot; scene.add(m); addCollider(x, z, w / 2, 1.4, rot); };
+  wall(172, -104, 26, 7, 0.5); wall(196, -122, 24, 9, -0.9); wall(182, -132, 22, 6, 0.15);
+  for (const [x, z, h] of [[164, -98, 13], [202, -112, 15], [190, -134, 11]]) {
+    scene.add(cyl(4.2, 4.8, h, MAT.stoneDark, x, groundHeight(x, z) + h / 2 - 0.6, z, 12));
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; scene.add(box(1.1, 1.4, 0.7, MAT.stoneDark, x + Math.cos(a) * 4.1, groundHeight(x, z) + h + 0.1, z + Math.sin(a) * 4.1)); }
+    addCollider(x, z, 4.6, 4.6);
+  }
+  const s = sign('CASTILLO CALATRAVO', 10, 1.6, { font: 'bold 58px Georgia,serif' });
+  s.position.set(176, groundHeight(186, -116) + 4.6, -100); s.rotation.y = 0.5; scene.add(s);
+}
+// Plaza de la Hoya y Casa Allanegui
+{
+  scene.add(box(44, 0.16, 36, MAT.plazaPaving, -152, 0.05, 30, false));
+  building(-152, 6, 20, 12, 13, 0, { color: 0xe8d8b8, sign: 'CASA ALLANEGUI', signOpts: { font: 'bold 62px Georgia,serif' } });
+  building(-176, 32, 13, 11, 9, Math.PI / 2); building(-128, 34, 13, 11, 10, -Math.PI / 2);
+}
+// La Nevera
+{
+  scene.add(cyl(4.6, 5.2, 6.5, MAT.stone, 54, 3.25, 38, 18));
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(5.6, 3.6, 18), MAT.roofDark);
+  cone.position.set(54, 8.3, 38); cone.castShadow = true; scene.add(cone);
+  scene.add(box(1.7, 2.7, 0.4, MAT.door, 50.2, 1.35, 40.6, false));
+  const s = sign('LA NEVERA', 6.5, 1.4, { font: 'bold 70px Georgia,serif' });
+  s.position.set(49.6, 5.2, 41.4); s.rotation.y = -0.9; scene.add(s);
+  addCollider(54, 38, 5.2, 5.2);
+}
+// Arco de San Roque
+{
+  const g = new THREE.Group();
+  for (const sx of [-4.6, 4.6]) { g.add(box(2.6, 9.5, 3.2, mat(0xdcc7a2), sx, 4.75, 0)); addCollider(-116 + sx, 38, 1.5, 1.8); }
+  g.add(box(12.4, 3.4, 3.2, mat(0xdcc7a2), 0, 10.6, 0));
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.85, 10, 20, Math.PI), MAT.stone);
+  arch.position.set(0, 8.9, 0); arch.castShadow = true; g.add(arch);
+  g.add(box(3, 3.6, 3.6, mat(0xe6d6b4), 0, 14, 0));
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(2.8, 2.4, 4), MAT.roofDark);
+  cap.position.y = 17; cap.rotation.y = Math.PI / 4; g.add(cap);
+  const s = sign('ARCO DE SAN ROQUE', 9.5, 1.5, { font: 'bold 60px Georgia,serif' }); s.position.set(0, 10.7, 1.75); g.add(s);
+  g.position.set(-116, 0, 38); scene.add(g);
+}
+// Casa de Cultura (antiguo convento de Capuchinos)
+{
+  building(-66, -112, 26, 14, 10.5, 0.12, { color: 0xe2d0ae, sign: ['CASA DE CULTURA', 'ANTIGUO CONVENTO DE CAPUCHINOS'], signOpts: { font: 'bold 52px Georgia,serif' } });
+  building(-92, -104, 12, 20, 8, 0.12, { color: 0xdcc7a2 });
+  scene.add(cyl(2.2, 2.6, 9, mat(0xdcc7a2), -48, 4.5, -118, 12));
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(3.1, 3, 12), MAT.roofDark);
+  cap.position.set(-48, 10.5, -118); cap.castShadow = true; scene.add(cap);
+}
+// Plaza de toros
+{
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(27, 27, 8.5, 36, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0xe0cda6, roughness: 1, side: THREE.DoubleSide }));
+  wall.position.set(196, 4.25, 40); wall.castShadow = true; wall.receiveShadow = true; scene.add(wall);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(27, 0.7, 8, 40), MAT.roof);
+  rim.rotation.x = Math.PI / 2; rim.position.set(196, 8.6, 40); scene.add(rim);
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(26.4, 36), MAT.sand);
+  sand.rotation.x = -Math.PI / 2; sand.position.set(196, 0.16, 40); sand.receiveShadow = true; scene.add(sand);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; scene.add(box(2.2, 3.4, 0.4, MAT.window, 196 + Math.cos(a) * 27.1, 5.8, 40 + Math.sin(a) * 27.1, false)); }
+  scene.add(box(6, 5.4, 0.6, mat(0x6e2b20), 169.2, 2.7, 40, false));
+  const s = sign('PLAZA DE TOROS', 12, 1.8, { font: 'bold 68px Georgia,serif' });
+  s.position.set(168.8, 7.4, 40); s.rotation.y = -Math.PI / 2; scene.add(s);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; addCollider(196 + Math.cos(a) * 27, 40 + Math.sin(a) * 27, 5.6, 1.6, -a); }
+}
+// Monte Calvario, vía crucis y memorial de 1938
+{
+  const y = groundHeight(-222, -128);
+  building(-222, -128, 11, 15, 7, 0.5, { color: 0xf0e6d2, sign: 'ERMITA DEL CALVARIO', signOpts: { font: 'bold 54px Georgia,serif' }, onHill: true });
+  scene.add(cyl(1.7, 2, 8, MAT.white, -214, y + 4, -120, 10));
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(2.5, 2.6, 10), MAT.roofDark);
+  cap.position.set(-214, y + 9.3, -120); scene.add(cap);
+  for (let i = 1; i <= 6; i++) {
+    const t = i / 7, x = lerp(-168, -216, t), z = lerp(-84, -122, t);
+    scene.add(box(0.5, 2.2, 0.5, MAT.stone, x, groundHeight(x, z) + 1.1, z));
+    scene.add(box(1.1, 0.28, 0.3, MAT.stone, x, groundHeight(x, z) + 1.85, z, false));
+  }
+  const mem = box(5.5, 3.2, 0.7, MAT.stoneDark, -196, groundHeight(-196, -96) + 1.6, -96);
+  mem.rotation.y = 0.6; scene.add(mem);
+  const s = sign(['EN MEMORIA DE LAS VÍCTIMAS', 'DE LA GUERRA CIVIL · 1936-1939'], 7.5, 2,
+    { bg: '#3a3f4a', fg: '#f0ead8', border: '#c9b98a', font: 'bold 46px Georgia,serif' });
+  s.position.set(-194.6, groundHeight(-196, -96) + 1.9, -94.2); s.rotation.y = 0.6; scene.add(s);
+  addCollider(-196, -96, 3, 0.8, 0.6);
+}
+// Acueducto de Los Arcos
+{
+  const g = new THREE.Group();
+  for (let i = 0; i < 9; i++) {
+    const x = -64 + i * 16;
+    g.add(box(3.4, 13, 4.2, MAT.stone, x, 6.5, 0));
+    if (i < 8) {
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(6.1, 1.25, 10, 22, Math.PI), MAT.stone);
+      arch.position.set(x + 8, 8.6, 0); arch.castShadow = true; g.add(arch);
+      g.add(box(16, 2.6, 4.2, MAT.stone, x + 8, 13.6, 0));
+    }
+    addCollider(212 + x * Math.cos(0.5), 238 - x * Math.sin(0.5), 2.2, 2.6, 0.5);
+  }
+  g.add(box(142, 1.1, 5.4, MAT.stoneDark, 0, 15.4, 0));
+  const s = sign('LOS ARCOS', 10, 1.8, { font: 'bold 72px Georgia,serif' }); s.position.set(0, 12.4, 2.4); g.add(s);
+  g.position.set(212, 0, 238); g.rotation.y = 0.5; scene.add(g);
+}
+// Servicios y convento del Desierto
+building(150, 126, 30, 18, 9, -0.15, { color: 0xd8e2d0, flat: true, sign: ['COOPERATIVA', 'MELOCOTÓN TARDÍO D.O.'], signOpts: { bg: '#2a5d34', fg: '#ffffff', border: '#e9c46a', font: 'bold 58px Georgia,serif' } });
+building(-70, 104, 22, 15, 7, 0, { color: 0xe8e2d4, flat: true, sign: 'TALLER · GASOLINERA', signOpts: { bg: '#8c2f26', fg: '#fff', border: '#fff', font: 'bold 60px Georgia,serif' } });
+for (let i = 0; i < 3; i++) { scene.add(box(1.1, 1.7, 0.8, mat(0xc0392b), -80 + i * 6, 0.85, 116)); addCollider(-80 + i * 6, 116, 0.8, 0.6); }
+building(18, 34, 14, 11, 8, Math.PI, { color: 0xf0e0c0, awning: 0x2a7f62, sign: 'TIENDA DEL PUEBLO', signOpts: { font: 'bold 60px Georgia,serif' } });
+building(-24, 36, 14, 11, 9, Math.PI, { color: 0xe9d9bc, awning: 0xb23a48, sign: 'BAR · CAFÉ', signOpts: { font: 'bold 66px Georgia,serif' } });
+building(96, -34, 16, 12, 8, 0, { color: 0xe6dcc8, sign: 'FARMACIA', signOpts: { bg: '#1e7a46', fg: '#fff', border: '#fff', font: 'bold 72px Georgia,serif' } });
+building(-150, -52, 18, 13, 9, 0.2, { color: 0xe9dcc0, sign: 'COLEGIO', signOpts: { font: 'bold 72px Georgia,serif' } });
+building(-392, -288, 24, 15, 10, 0.4, { color: 0xe8dcc0, sign: ['CONVENTO DEL', 'DESIERTO DE CALANDA'], signOpts: { font: 'bold 56px Georgia,serif' } });
+scene.add(cyl(2.4, 2.8, 13, mat(0xe8dcc0), -378, 6.5, -278, 12));
+{ const cap = new THREE.Mesh(new THREE.ConeGeometry(3.4, 3.6, 12), MAT.roofDark); cap.position.set(-378, 14.8, -278); cap.castShadow = true; scene.add(cap); }
+function roadSign(x, z, rot, lines, bg = '#14532d') {
+  scene.add(cyl(0.09, 0.09, 3.4, MAT.metal, x, 1.7, z, 8));
+  const s = sign(lines, 5.6, 2.1, { bg, fg: '#ffffff', border: '#ffffff', font: 'bold 56px Arial,sans-serif' });
+  s.position.set(x, 3.9, z); s.rotation.y = rot; scene.add(s);
+}
+roadSign(-150, 88, Math.PI / 2, ['N-211 →', 'Alcañiz · Caspe']);
+roadSign(330, 96, -Math.PI / 2, ['← N-420', 'Calanda · Alcorisa']);
+roadSign(-74, -120, 0.3, ['A-1407 ↑', 'Andorra']);
+roadSign(272, 128, -0.7, ['A-226 ↘', 'Mas de las Matas']);
+roadSign(84, 96, 0, ['Embalse ↓', 'Los Arcos'], '#7a4a1e');
+roadSign(-104, -126, 0.6, ['Desierto de', 'Calanda ←'], '#7a4a1e');
+function streetSign(x, z, rot, name) {
+  scene.add(cyl(0.07, 0.07, 2.9, MAT.metal, x, 1.45, z, 8));
+  const s = sign(name, 4.6, 0.95, { bg: '#274156', fg: '#fff', border: '#fff', font: 'bold 64px Arial,sans-serif' });
+  s.position.set(x, 3.1, z); s.rotation.y = rot; scene.add(s);
+}
+streetSign(-50, -12, Math.PI / 2, 'CALLE MAYOR'); streetSign(50, -12, Math.PI / 2, 'CALLE MAYOR');
+streetSign(34, 24, 0, 'CALLE ZARAGOZA'); streetSign(-110, 16, 0, 'CALLE SAN ROQUE');
+streetSign(-46, -30, 0, 'CALLE DE LA IGLESIA'); streetSign(112, 8, 0, 'CALLE DEL PILAR');
+streetSign(-154, -64, Math.PI / 2, 'CALLE DEL CALVARIO'); streetSign(-196, -12, 0, 'CALLE DE LA HOYA');
+
+// --- Vegetación -------------------------------------------------------------
+const peachTrees = [];
+function tree(x, z, kind, s = 1) {
+  const y = groundHeight(x, z);
+  pushInst('trunk', x, y + 1.1 * s, z, srand() * 3, s, s, s);
+  if (kind === 'pine') pushInst('pine', x, y + 4.6 * s, z, srand() * 3, s, s, s);
+  else if (kind === 'olive') pushInst('olive', x, y + 2.7 * s, z, srand() * 3, s, s * 0.8, s);
+  else if (kind === 'peach') { pushInst('peach', x, y + 2.6 * s, z, srand() * 3, s, s * 0.85, s); peachTrees.push({ x, z }); }
+  else pushInst('canopy', x, y + 3.4 * s, z, srand() * 3, s, s, s);
+}
+for (let row = 0; row < 9; row++) for (let col = 0; col < 12; col++) {
+  const x = 345 + col * 13 + srange(-1.5, 1.5), z = -18 + row * 17 + srange(-2, 2);
+  if (dist2d(x, z, 430, 40) < 14) continue;
+  tree(x, z, 'peach', srange(0.9, 1.2));
+}
+for (let row = 0; row < 6; row++) for (let col = 0; col < 8; col++)
+  tree(196 + col * 14 + srange(-2, 2), 168 + row * 16 + srange(-2, 2), 'peach', srange(0.9, 1.15));
+for (let i = 0; i < 130; i++) tree(srange(-500, -170), srange(120, 360), 'olive', srange(0.9, 1.35));
+for (let i = 0; i < 46; i++) tree(srange(360, 540), srange(150, 300), 'olive', srange(0.9, 1.3));
+for (let i = 0; i < 240; i++) { const x = srange(-540, -210), z = srange(-440, -150); if (dist2d(x, z, -392, -288) < 30) continue; tree(x, z, 'pine', srange(1, 1.7)); }
+for (let i = 0; i < 70; i++) tree(srange(-520, 520), srange(400, 540), 'pine', srange(1, 1.6));
+for (let i = 0; i < 40; i++) { const x = srange(-300, -140), z = srange(-210, -60); if (dist2d(x, z, -222, -128) < 22) continue; tree(x, z, 'pine', srange(0.9, 1.4)); }
+for (const [x, z] of [[-40, 24], [40, 24], [-40, -14], [44, -14], [-152, 30], [-138, 44], [-166, 44], [20, 52], [-24, 52]]) tree(x, z, 'leaf', 1.15);
+for (let i = 0; i < 60; i++) tree(srange(255, 320), srange(-320, 300), 'leaf', srange(1, 1.5));
+for (let i = 0; i < 34; i++) tree(srange(-420, 220), srange(38, 56), 'leaf', srange(0.9, 1.3));
+for (const [x, z] of [[-58, 18], [58, 18], [-120, 52], [48, 62], [122, 30], [-196, 52], [150, 108], [-70, 92]]) pushInst('bin', x, 0.65, z, srand() * 3);
+for (const [x, z, r] of [[-30, 30, 0], [30, 30, Math.PI], [-152, 18, 0], [196, 10, 0], [84, -16, Math.PI / 2]]) pushInst('bench', x, 0.45, z, r);
+for (let i = 0; i < 6; i++) pushInst('cone', -88 + i * 3.4, 0.4, 110, 0);
+buildInstanced('window', new THREE.BoxGeometry(1.25, 1.7, 0.12), MAT.window);
+buildInstanced('balcony', new THREE.BoxGeometry(1.9, 0.16, 0.95), MAT.metal);
+buildInstanced('trunk', new THREE.CylinderGeometry(0.16, 0.26, 2.3, 7), MAT.trunk, true);
+buildInstanced('canopy', new THREE.IcosahedronGeometry(2.05, 1), MAT.leaf, true);
+buildInstanced('pine', new THREE.ConeGeometry(1.9, 6.4, 8), MAT.pine, true);
+buildInstanced('olive', new THREE.IcosahedronGeometry(1.85, 1), MAT.olive, true);
+buildInstanced('peach', new THREE.IcosahedronGeometry(1.8, 1), MAT.peachLeaf, true);
+buildInstanced('lampPole', new THREE.CylinderGeometry(0.09, 0.12, 5.3, 7), MAT.metal);
+buildInstanced('lampHead', new THREE.SphereGeometry(0.34, 10, 8), MAT.lampHead);
+buildInstanced('bench', new THREE.BoxGeometry(2.2, 0.55, 0.7), mat(0x7a5230));
+buildInstanced('bin', new THREE.BoxGeometry(1.25, 1.3, 1.05), mat(0x2e6b46));
+buildInstanced('cone', new THREE.ConeGeometry(0.34, 0.8, 10), mat(0xe86a2a));
+buildInstanced('dash', new THREE.BoxGeometry(0.32, 0.05, 3.2), mat(0xf5f2e4));
+// Cielo: sol, luna, estrellas y nubes
+const sunBall = new THREE.Mesh(new THREE.SphereGeometry(26, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false }));
+scene.add(sunBall);
+const moonBall = new THREE.Mesh(new THREE.SphereGeometry(15, 18, 12), new THREE.MeshBasicMaterial({ color: 0xe8ecf4, fog: false }));
+scene.add(moonBall);
+const starGeo = new THREE.BufferGeometry();
+{ const pts = []; for (let i = 0; i < 700; i++) { const a = srand() * Math.PI * 2, e = Math.asin(srand() * 0.96); pts.push(Math.cos(a) * Math.cos(e) * 1100, Math.sin(e) * 1100, Math.sin(a) * Math.cos(e) * 1100); } starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); }
+const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false });
+scene.add(new THREE.Points(starGeo, starMat));
+const clouds = [];
+for (let i = 0; i < 22; i++) {
+  const g = new THREE.Group();
+  const cm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.82 });
+  for (let j = 0; j < 5; j++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(srange(7, 15), 12, 8), cm);
+    s.position.set(j * srange(6, 10) - 16, srange(-2, 2), srange(-5, 5)); s.scale.y = 0.42; g.add(s);
+  }
+  g.position.set(srange(-650, 650), srange(120, 175), srange(-550, 550));
+  scene.add(g); clouds.push(g);
+}
+
+// --- Personajes articulados -------------------------------------------------
+function makePerson({ skin = 0xe8b48c, shirt = 0xb23a48, pants = 0x2c3e63, hair = 0x3a2818, hat = null, dress = false } = {}) {
+  const g = new THREE.Group();
+  const hips = new THREE.Group(); hips.position.y = 0.98; g.add(hips);
+  hips.add(box(0.56, 0.72, 0.32, mat(shirt), 0, 0.38, 0));
+  if (dress) hips.add(cyl(0.3, 0.52, 0.75, mat(shirt), 0, -0.25, 0, 12));
+  const headG = new THREE.Group(); headG.position.y = 0.92; hips.add(headG);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 12), mat(skin, 0.7));
+  head.position.y = 0.22; head.castShadow = true; headG.add(head);
+  const hairM = new THREE.Mesh(new THREE.SphereGeometry(0.285, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(hair));
+  hairM.position.y = 0.27; headG.add(hairM);
+  for (const s of [-1, 1]) headG.add(box(0.05, 0.05, 0.03, mat(0x1a1a1a), s * 0.1, 0.24, 0.26, false));
+  if (hat) {
+    headG.add(cyl(0.42, 0.42, 0.05, mat(hat), 0, 0.44, 0, 16));
+    headG.add(cyl(0.26, 0.28, 0.24, mat(hat), 0, 0.56, 0, 14));
+  }
+  const limbs = {};
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group(); arm.position.set(s * 0.36, 0.68, 0); hips.add(arm);
+    arm.add(box(0.17, 0.62, 0.19, mat(shirt), 0, -0.28, 0));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat(skin, 0.7));
+    hand.position.y = -0.64; arm.add(hand);
+    const leg = new THREE.Group(); leg.position.set(s * 0.16, 0.02, 0); hips.add(leg);
+    leg.add(box(0.21, 0.85, 0.24, mat(pants), 0, -0.45, 0));
+    leg.add(box(0.22, 0.13, 0.36, mat(0x2b2b2b), 0, -0.92, 0.06));
+    limbs[s < 0 ? 'armL' : 'armR'] = arm; limbs[s < 0 ? 'legL' : 'legR'] = leg;
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, hips, headG, ...limbs, phase: Math.random() * 6 };
+}
+function animatePerson(p, speed, dt, t) {
+  p.phase += dt * (2.2 + speed * 1.55);
+  const amp = clamp(speed / 5.5, 0, 1) * 0.85;
+  const s = Math.sin(p.phase) * amp;
+  p.legL.rotation.x = s; p.legR.rotation.x = -s;
+  p.armL.rotation.x = -s * 0.8; p.armR.rotation.x = s * 0.8;
+  p.hips.position.y = 0.98 + Math.abs(Math.cos(p.phase)) * 0.07 * amp + Math.sin(t * 1.7 + p.phase * 0.1) * 0.012;
+  p.hips.rotation.z = Math.sin(p.phase) * 0.05 * amp;
+  if (speed < 0.15) { p.armL.rotation.x *= 0.2; p.armR.rotation.x *= 0.2; p.legL.rotation.x *= 0.2; p.legR.rotation.x *= 0.2; }
+}
+const player = makePerson({ shirt: 0x7a1f2b, pants: 0x27324a, hat: 0x1c2438 });
+player.group.position.set(0, 0, 26);
+scene.add(player.group);
+const playerState = { x: 0, z: 26, y: 0, vy: 0, heading: Math.PI, speed: 0, grounded: true };
+const PED_SPOTS = [[0, 26], [-30, 16], [30, 16], [-70, -10], [70, -8], [-116, 24], [40, 40], [-152, 30], [-50, -60], [100, -40], [150, 100], [-100, 60], [20, -70], [-180, -20]];
+const peds = [];
+for (let i = 0; i < 26; i++) {
+  const p = makePerson({
+    skin: pick([0xe8b48c, 0xd99e72, 0xc98a5e, 0xf0c8a0]),
+    shirt: pick([0x457b9d, 0xe9c46a, 0x2a7f62, 0xd96c4f, 0x8e6cc8, 0xf2f0e6, 0x7a1f2b, 0x33415c]),
+    pants: pick([0x2c3e63, 0x4a4a4a, 0x6b5a44, 0x222831]),
+    hair: pick([0x2a1c10, 0x4a2f1c, 0x8a8a8a, 0xc9a86a]),
+    dress: srand() < 0.35, hat: srand() < 0.25 ? pick([0xe9c46a, 0x8a6a44, 0xf2f0e6]) : null,
+  });
+  const spot = pick(PED_SPOTS);
+  p.group.position.set(spot[0] + rand(-8, 8), 0, spot[1] + rand(-8, 8));
+  scene.add(p.group);
+  peds.push({ ...p, x: p.group.position.x, z: p.group.position.z, tx: spot[0], tz: spot[1], heading: rand(0, 6.28), speed: rand(1.1, 1.9), wait: rand(0, 3), scared: 0, fallen: 0 });
+}
+
+// --- Coches detallados ------------------------------------------------------
+const CAR_COLORS = [0xc0392b, 0x2471a3, 0xf2f0e6, 0x2b2b2b, 0x95a5a6, 0xe67e22, 0x27ae60, 0x7d3c98, 0xf1c40f, 0x5d8aa8];
+function makeCar(color, { police = false, van = false, tractor = false } = {}) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: police ? 0xf4f6f8 : color, roughness: 0.32, metalness: 0.55 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.12, metalness: 0.6 });
+  const L = tractor ? 4.4 : van ? 5.4 : 4.5, W = tractor ? 2.2 : 1.95;
+  if (tractor) {
+    g.add(box(2.1, 1.1, 2.2, paint, 0, 1.25, 0.9));
+    g.add(box(1.9, 1.9, 1.9, paint, 0, 2.2, -1.1));
+    g.add(box(1.7, 1.1, 1.7, glass, 0, 2.45, -1.1, false));
+    g.add(cyl(0.09, 0.09, 1.5, MAT.metal, 0.7, 2.4, 0.7, 8));
+  } else if (van) {
+    g.add(box(W, 1.65, L, paint, 0, 1.28, 0));
+    g.add(box(W - 0.14, 0.8, 1.5, glass, 0, 1.72, L / 2 - 0.85, false));
+    g.add(box(W - 0.1, 0.55, 0.9, paint, 0, 0.82, L / 2 - 0.4));
+  } else {
+    g.add(box(W, 0.72, L, paint, 0, 0.72, 0));
+    g.add(box(W - 0.16, 0.34, 1.15, paint, 0, 0.98, L / 2 - 0.62));
+    g.add(box(W - 0.34, 0.68, 2.25, glass, 0, 1.38, -0.28));
+    g.add(box(W - 0.28, 0.12, 2.35, paint, 0, 1.76, -0.28));
+    g.add(box(W + 0.04, 0.3, 0.35, mat(0x22262b), 0, 0.42, L / 2 - 0.05));
+    g.add(box(W + 0.04, 0.3, 0.35, mat(0x22262b), 0, 0.42, -L / 2 + 0.05));
+    g.add(box(1.15, 0.3, 0.1, mat(0x1c1f24), 0, 0.78, L / 2 + 0.02, false));
+    for (const s of [-1, 1]) g.add(box(0.16, 0.22, 0.42, paint, s * (W / 2 + 0.08), 1.28, 0.72, false));
+  }
+  if (police) {
+    g.add(box(W + 0.02, 0.5, L * 0.62, mat(0x14532d), 0, 0.78, -0.2, false));
+    const s = sign('GUARDIA CIVIL', 3.1, 0.62, { bg: '#14532d', fg: '#fff', border: '#fff', font: 'bold 72px Arial,sans-serif' });
+    s.position.set(W / 2 + 0.03, 0.82, -0.2); s.rotation.y = Math.PI / 2; g.add(s);
+    const s2 = s.clone(); s2.position.x = -W / 2 - 0.03; s2.rotation.y = -Math.PI / 2; g.add(s2);
+  }
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x8c1f28, emissive: 0xd92b3a, emissiveIntensity: 0.25 });
+  for (const s of [-1, 1]) {
+    g.add(box(0.52, 0.24, 0.12, headMat, s * (W / 2 - 0.38), tractor ? 1.35 : 0.82, L / 2 + 0.03, false));
+    g.add(box(0.5, 0.22, 0.12, tailMat, s * (W / 2 - 0.38), 0.86, -L / 2 - 0.03, false));
+  }
+  const plate = sign('TE-1900-B', 1.15, 0.3, { bg: '#ffffff', fg: '#1a1a1a', border: '#1a1a1a', font: 'bold 84px Arial,sans-serif' });
+  plate.position.set(0, 0.48, -L / 2 - 0.14); plate.rotation.y = Math.PI; g.add(plate);
+  const wheels = [], frontPivots = [];
+  const wheelGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.3, 16);
+  const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.32, 10);
+  for (const [sx, sz, front] of [[-1, 1, 1], [1, 1, 1], [-1, -1, 0], [1, -1, 0]]) {
+    const pivot = new THREE.Group();
+    const r = tractor && !front ? 0.85 : tractor ? 0.55 : 0.37;
+    pivot.position.set(sx * (W / 2 - 0.12), r, sz * (L / 2 - (tractor ? 0.95 : 0.85)));
+    const wheel = new THREE.Mesh(tractor ? new THREE.CylinderGeometry(r, r, 0.42, 16) : wheelGeo, mat(0x181a1c, 0.9));
+    wheel.rotation.z = Math.PI / 2; wheel.castShadow = true;
+    const hub = new THREE.Mesh(hubGeo, mat(0xb9c0c8, 0.4)); hub.rotation.z = Math.PI / 2;
+    pivot.add(wheel, hub); g.add(pivot);
+    wheels.push(wheel, hub);
+    if (front) frontPivots.push(pivot);
+  }
+  let beacon = null;
+  if (police) {
+    beacon = new THREE.Group();
+    const b1 = box(0.55, 0.24, 0.5, new THREE.MeshStandardMaterial({ color: 0x2255ff, emissive: 0x2255ff, emissiveIntensity: 2 }), -0.42, 0, 0, false);
+    const b2 = box(0.55, 0.24, 0.5, new THREE.MeshStandardMaterial({ color: 0xff3333, emissive: 0xff3333, emissiveIntensity: 0.2 }), 0.42, 0, 0, false);
+    beacon.add(b1, b2); beacon.position.set(0, 1.98, -0.28); g.add(beacon);
+    beacon.userData = { b1, b2 };
+  }
+  const headlight = new THREE.SpotLight(0xffe6b0, 0, 55, 0.62, 0.55, 1.2);
+  headlight.position.set(0, 1, L / 2); g.add(headlight); g.add(headlight.target);
+  headlight.target.position.set(0, 0.2, L / 2 + 26);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group: g, wheels, frontPivots, headMat, tailMat, beacon, headlight, L, W };
+}
+const ROUTES = [
+  [[-520, 116], [-300, 92], [-120, 74], [60, 70], [240, 82], [420, 106], [520, 126], [420, 118], [240, 94], [60, 82], [-120, 86], [-300, 104], [-520, 128]],
+  [[-64, 70], [-90, -140], [-124, -330], [-146, -440], [-132, -330], [-98, -140], [-52, 66]],
+  [[236, 90], [330, 210], [430, 360], [492, 500], [418, 352], [318, 202], [228, 96]],
+  [[-186, -10], [-52, -8], [52, -8], [176, -2], [236, 82], [118, 76], [44, 70], [-116, 74], [-206, 76], [-192, 2]],
+  [[60, 78], [96, 220], [72, 372], [56, 220], [48, 80]],
+];
+const cars = [];
+function addCar(x, z, heading, opts = {}) {
+  const c = makeCar(opts.color || pick(CAR_COLORS), opts);
+  c.group.position.set(x, groundHeight(x, z), z);
+  c.group.rotation.y = heading;
+  scene.add(c.group);
+  const car = { ...c, x, z, heading, speed: 0, vx: 0, vz: 0, steer: 0, health: 100, route: opts.route ?? -1, wp: opts.wp || 0, driver: opts.route !== undefined, police: !!opts.police, honkCd: 0 };
+  cars.push(car);
+  return car;
+}
+for (let i = 0; i < 13; i++) {
+  const route = i % ROUTES.length, wp = Math.floor(srand() * ROUTES[route].length);
+  const [x, z] = ROUTES[route][wp], [nx, nz] = ROUTES[route][(wp + 1) % ROUTES[route].length];
+  addCar(x + rand(-4, 4), z + rand(-4, 4), Math.atan2(nx - x, nz - z),
+    { route, wp: (wp + 1) % ROUTES[route].length, van: srand() < 0.18, tractor: srand() < 0.12 });
+}
+const PARKED = [[-34, 38, Math.PI / 2], [36, 38, -Math.PI / 2], [-96, -16, Math.PI / 2], [76, 6, Math.PI / 2],
+  [-116, 58, 0], [118, 52, Math.PI], [-170, 44, Math.PI / 2], [150, 104, 0.4], [-70, 94, Math.PI / 2],
+  [196, 8, 0], [-210, 92, Math.PI / 2], [44, -96, Math.PI / 2], [-140, -64, Math.PI / 2], [330, 62, Math.PI / 2],
+  [-392, -262, 0.4], [70, 348, 0], [212, 214, 0.5], [-86, -180, 0.2], [-150, 150, 0.3]];
+for (const [x, z, h] of PARKED) addCar(x, z, h, { van: srand() < 0.15, tractor: srand() < 0.12 });
+const policeCars = [];
+for (let i = 0; i < 4; i++) {
+  const c = addCar(-400, -400, 0, { police: true });
+  c.group.visible = false; c.active = false;
+  policeCars.push(c);
+}
+// Almazara y aceite del Bajo Aragón (típico de Calanda)
+building(-150, 168, 30, 18, 9.5, 0.18, { color: 0xdfe4cf, flat: true, sign: ['ALMAZARA', 'ACEITE DEL BAJO ARAGÓN D.O.'], signOpts: { bg: '#3d5a1e', fg: '#ffffff', border: '#e9c46a', font: 'bold 54px Georgia,serif' } });
+for (let i = 0; i < 4; i++) {
+  scene.add(cyl(1.7, 1.7, 5.5, mat(0xb9c0c8, 0.35), -172 + i * 5.2, 2.75, 182, 16));
+  addCollider(-172 + i * 5.2, 182, 1.9, 1.9);
+}
+for (let i = 0; i < 8; i++) scene.add(box(1.3, 0.9, 1.3, mat(0x5a6e3a), -164 + (i % 4) * 3.4, 0.45 + Math.floor(i / 4) * 0.95, 150, false));
+// Marcador de misión 3D
+const marker = new THREE.Group();
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 42, 20, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+beam.position.y = 21; marker.add(beam);
+const ringM = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.22, 10, 32), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+ringM.rotation.x = Math.PI / 2; ringM.position.y = 0.5; marker.add(ringM);
+const coneM = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.4, 4),
+  new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xcc8f1d, emissiveIntensity: 0.7 }));
+coneM.rotation.x = Math.PI; coneM.position.y = 7; marker.add(coneM);
+scene.add(marker);
+const pickupGroup = new THREE.Group(); scene.add(pickupGroup);
+function makePickup(kind) {
+  const g = new THREE.Group();
+  if (kind === 'reel') {
+    const disc = cyl(0.85, 0.85, 0.16, mat(0x2b2f36, 0.4), 0, 0, 0, 24); disc.rotation.x = Math.PI / 2; g.add(disc);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; const hole = cyl(0.17, 0.17, 0.2, mat(0xd8d2c2), Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0, 10); hole.rotation.x = Math.PI / 2; g.add(hole); }
+  } else if (kind === 'drum') {
+    g.add(cyl(0.62, 0.62, 0.75, mat(0x7a1f2b), 0, 0, 0, 18));
+    g.add(cyl(0.64, 0.64, 0.1, mat(0xf2ead6), 0, 0.42, 0, 18));
+    for (const s of [-1, 1]) { const stick = cyl(0.045, 0.045, 1.15, mat(0xc9a86a), s * 0.35, 0.85, 0, 6); stick.rotation.z = s * 0.6; g.add(stick); }
+  } else if (kind === 'peach') {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.52, 16, 12), mat(0xf59b4c, 0.55));
+    p.scale.y = 0.92; p.castShadow = true; g.add(p);
+    const leaf = box(0.5, 0.06, 0.22, MAT.peachLeaf, 0.22, 0.55, 0, false); leaf.rotation.z = 0.5; g.add(leaf);
+  } else if (kind === 'olive') {
+    g.add(box(1.15, 0.75, 1.15, mat(0x5a6e3a), 0, 0, 0));
+    for (let i = 0; i < 9; i++) {
+      const o = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(i % 3 ? 0x3d4a22 : 0x6e7f3a, 0.5));
+      o.position.set(rand(-0.4, 0.4), 0.48, rand(-0.4, 0.4)); g.add(o);
+    }
+  } else if (kind === 'oil') {
+    g.add(cyl(0.34, 0.4, 1.25, mat(0x4a6b2a, 0.25), 0, 0, 0, 14));
+    g.add(cyl(0.13, 0.2, 0.5, mat(0x4a6b2a, 0.25), 0, 0.85, 0, 12));
+    g.add(cyl(0.15, 0.15, 0.16, mat(0xc9a227, 0.4), 0, 1.16, 0, 12));
+    const label = sign(['ACEITE', 'BAJO ARAGÓN'], 0.62, 0.5, { bg: '#f5efe0', fg: '#3d5a1e', border: '#3d5a1e', font: 'bold 52px Georgia,serif' });
+    label.position.set(0, 0, 0.42); g.add(label);
+  } else if (kind === 'candle') {
+    g.add(cyl(0.2, 0.24, 0.9, mat(0xf6efdd), 0, 0, 0, 12));
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffc94d, emissive: 0xff9d1c, emissiveIntensity: 2.4 }));
+    flame.position.y = 0.72; g.add(flame);
+  } else if (kind === 'flowers') {
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2;
+      g.add(cyl(0.035, 0.035, 0.85, MAT.peachLeaf, Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22, 5));
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), mat(pick([0xd94f6a, 0xf2f0e6, 0xe9c46a])));
+      f.position.set(Math.cos(a) * 0.3, 0.5, Math.sin(a) * 0.3); g.add(f);
+    }
+  } else if (kind === 'camera') {
+    g.add(box(0.95, 0.62, 0.55, mat(0x22262b, 0.4), 0, 0, 0));
+    const lens = cyl(0.24, 0.28, 0.5, mat(0x101418, 0.25), 0, 0, 0.5, 14); lens.rotation.x = Math.PI / 2; g.add(lens);
+    g.add(box(0.3, 0.18, 0.3, mat(0x3a3f46), 0.2, 0.42, 0, false));
+  } else {
+    g.add(box(0.95, 0.8, 0.95, mat(0xb08954), 0, 0, 0));
+    g.add(box(1.0, 0.14, 0.3, mat(0x8a6a44), 0, 0.42, 0, false));
+  }
+  return g;
+}
+const freePeaches = [];
+for (let i = 0; i < 16; i++) {
+  const t = pick(peachTrees);
+  const p = makePickup('peach');
+  p.position.set(t.x + rand(-3, 3), 1.4, t.z + rand(-3, 3));
+  scene.add(p);
+  freePeaches.push({ obj: p, x: p.position.x, z: p.position.z, active: true, respawn: 0 });
+}
+const particles = [];
+const particleGeo = new THREE.SphereGeometry(0.32, 8, 6);
+function spawnParticles(x, y, z, color, n = 14, speed = 4, life = 1.1, gravity = -3) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(particleGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 }));
+    m.position.set(x, y, z);
+    m.scale.setScalar(rand(0.5, 1.3));
+    scene.add(m);
+    particles.push({ m, vx: rand(-speed, speed), vy: rand(speed * 0.4, speed * 1.2), vz: rand(-speed, speed), life: rand(life * 0.6, life), t: 0, gravity });
+  }
+}
+
+// --- Sonido procedural ------------------------------------------------------
+let AC = null, engineOsc = null, engineGain = null, sirenOsc = null, sirenGain = null;
+function initAudio() {
+  if (AC) { AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    engineOsc = AC.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 55;
+    const filter = AC.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
+    engineGain = AC.createGain(); engineGain.gain.value = 0;
+    engineOsc.connect(filter).connect(engineGain).connect(AC.destination); engineOsc.start();
+    sirenOsc = AC.createOscillator(); sirenOsc.type = 'triangle'; sirenOsc.frequency.value = 760;
+    sirenGain = AC.createGain(); sirenGain.gain.value = 0;
+    sirenOsc.connect(sirenGain).connect(AC.destination); sirenOsc.start();
+  } catch (e) { AC = null; }
+}
+function tone(freq, dur = 0.18, type = 'sine', vol = 0.16, slideTo = null, delay = 0) {
+  if (!AC || state.muted) return;
+  const t0 = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function noiseBurst(dur = 0.25, vol = 0.25, freq = 900) {
+  if (!AC || state.muted) return;
+  const len = Math.floor(AC.sampleRate * dur);
+  const buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
+  const g = AC.createGain(); g.gain.value = vol;
+  src.connect(f).connect(g).connect(AC.destination); src.start();
+}
+const sfx = {
+  pickup: () => { tone(880, 0.12, 'sine', 0.14); tone(1320, 0.16, 'sine', 0.12, null, 0.08); },
+  money: () => { tone(1180, 0.1, 'triangle', 0.15); tone(1560, 0.18, 'triangle', 0.15, null, 0.09); },
+  mission: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.32, 'triangle', 0.16, null, i * 0.13)),
+  horn: () => { tone(392, 0.42, 'square', 0.07); tone(494, 0.42, 'square', 0.06); },
+  crash: v => noiseBurst(0.3, clamp(v, 0.05, 0.4), 700),
+  drum: () => { tone(96, 0.34, 'sine', 0.5, 52); noiseBurst(0.09, 0.16, 2600); },
+  jump: () => tone(320, 0.16, 'sine', 0.07, 560),
+  door: () => { noiseBurst(0.1, 0.14, 500); tone(140, 0.14, 'sine', 0.12, 80); },
+  step: () => noiseBurst(0.05, 0.03, 800),
+};
+let drumBeatT = 0;
+
+// --- Cadena de misiones: la historia de Calanda, con Buñuel de hilo --------
+const MISSIONS = [
+  {
+    title: '1 · El ojo de Buñuel', reward: 80,
+    intro: [['Guía del CBC', 'Bienvenido a Buñuel City. Luis Buñuel nació en Calanda en 1900 y llevó el sonido de nuestros tambores al cine. Ayúdame a preparar la sesión de esta noche.']],
+    steps: [
+      { x: -84, z: -12, r: 7, text: 'Ve al Centro Buñuel Calanda (calle Mayor 48)', dialog: [['Guía del CBC', 'La Casa Fortón-Cascajares guarda su memoria. «Un perro andaluz» (1929) aún incomoda y fascina a partes iguales.']] },
+      { x: -84, z: -12, r: 6, pickup: 'reel', text: 'Recoge la bobina de película', dialog: [['Guía del CBC', 'Cuidado con la bobina: es una copia de «Las Hurdes, tierra sin pan». Llévala a la Casa Buñuel.']] },
+      { x: -40, z: -13, r: 7, text: 'Lleva la bobina a la Casa Buñuel', dialog: [['Vecina', 'Buñuel contaba que de niño le impresionaba el estruendo de los tambores en Semana Santa. Por eso suenan en «La edad de oro» y en «Nazarín».']] },
+      { x: 0, z: 16, r: 9, text: 'Termina en la Plaza de España, frente a la iglesia sin torre', dialog: [['Guía del CBC', 'Fíjate: la Esperanza no tiene torre, solo espadaña. Como el cine de Buñuel, rompe lo que esperas.']] },
+    ],
+  },
+  {
+    title: '2 · El milagro de Pellicer', reward: 90,
+    intro: [['Historiadora local', 'En 1640, Miguel Pellicer, el «cojo de Calanda», recuperó según la tradición la pierna que le habían amputado, tras encomendarse a la Virgen del Pilar.']],
+    steps: [
+      { x: 130, z: -34, r: 8, text: 'Sube al Museo Miguel Pellicer', dialog: [['Historiadora local', 'El caso se documentó con notarios y testigos; es uno de los milagros más famosos de Aragón.']] },
+      { x: 130, z: -34, r: 6, pickup: 'candle', text: 'Recoge la vela de la ofrenda', dialog: [['Historiadora local', 'Lleva la vela al Templo del Pilar, en lo alto del cerro, junto a los restos del castillo.']] },
+      { x: 152, z: -64, r: 9, text: 'Lleva la vela al Templo del Pilar', dialog: [['Historiadora local', 'Desde aquí se domina el Guadalope. Calanda fue encomienda calatrava: el castillo guardaba el paso del río.']] },
+      { x: -152, z: 30, r: 10, text: 'Baja a la Plaza de la Hoya y cuenta la historia', dialog: [['Vecino', 'La Casa Allanegui ha escuchado esta historia durante siglos. Aquí cada piedra tiene algo que decir.']] },
+    ],
+  },
+  {
+    title: '3 · La Rompida de la Hora', reward: 120,
+    intro: [['Tamborilera mayor', 'El Viernes Santo, a las 12:00 en punto, la Plaza de España rompe el silencio con cientos de tambores y bombos. Prepárate conmigo.']],
+    steps: [
+      { x: -66, z: -98, r: 8, text: 'Ve a la Casa de Cultura (antiguo convento de Capuchinos)', dialog: [['Tamborilera mayor', 'Aquí guardamos los tambores de la cuadrilla. Elige uno con buen parche.']] },
+      { x: -66, z: -98, r: 6, pickup: 'drum', text: 'Recoge tu tambor', dialog: [['Tamborilera mayor', 'Sigue la ruta de la procesión: Arco de San Roque, Calle Mayor y plaza. ¡Que se oiga!']] },
+      { x: -116, z: 38, r: 8, text: 'Pasa bajo el Arco de San Roque tocando', dialog: [['Tamborilera mayor', 'San Roque protege al pueblo; el arco marca la entrada al casco antiguo.']] },
+      { x: -84, z: -6, r: 9, text: 'Avanza por la Calle Mayor', dialog: [['Tamborilera mayor', 'Las casas nobiliarias tiemblan con el redoble. Buñuel lo sabía: esto es puro cine sonoro.']] },
+      { x: 0, z: 14, r: 10, text: '¡Rompida en la Plaza de España!', dialog: [['Tamborilera mayor', '¡Doce en punto! Así suena Calanda: un trueno hecho por su gente.']] },
+    ],
+  },
+  {
+    title: '4 · Melocotón tardío D.O.', reward: 140,
+    intro: [['Cooperativa', 'Nuestro melocotón se embolsa en el árbol y madura hasta el otoño. Hoy toca cosecha urgente en la huerta del Guadalope.']],
+    steps: [
+      { x: 150, z: 112, r: 10, text: 'Ve a la cooperativa del melocotón', dialog: [['Cooperativa', 'Cruza el Puente Nuevo y recoge 6 melocotones maduros. ¡Contra reloj, que el camión espera!']] },
+      { x: 400, z: 60, r: 26, collect: 6, pickup: 'peach', timer: 150, text: 'Recoge 6 melocotones en la huerta', dialog: [['Agricultora', 'El embolsado protege cada pieza; por eso el melocotón de Calanda tiene denominación de origen.']] },
+      { x: 150, z: 112, r: 11, timer: 120, text: 'Entrega la cosecha en la cooperativa', dialog: [['Cooperativa', '¡Perfectos! Dulces, firmes y con ese color que solo da el sol del Bajo Aragón.']] },
+    ],
+  },
+  {
+    title: '5 · Oro líquido: aceite del Bajo Aragón', reward: 150,
+    intro: [['Maestro de almazara', 'Si el melocotón es la joya dulce, el aceite es nuestro oro líquido: empeltre y arbequina con denominación de origen del Bajo Aragón. Hoy es día de molienda.']],
+    steps: [
+      { x: -150, z: 150, r: 11, text: 'Ve a la almazara, entre los olivares', dialog: [['Maestro de almazara', 'Recoge 6 cajas de olivas en el olivar y tráelas a moler. El punto justo de maduración lo es todo.']] },
+      { x: -280, z: 230, r: 30, collect: 6, pickup: 'olive', timer: 170, text: 'Recoge 6 cajas de olivas en el olivar', dialog: [['Olivarera', 'Estos olivos centenarios aguantan el cierzo y la sequía. De aquí sale un aceite suave y afrutado, inconfundible.']] },
+      { x: -150, z: 150, r: 12, timer: 130, text: 'Lleva las olivas a la almazara', dialog: [['Maestro de almazara', 'A moler en frío. Y ahora, reparte el aceite nuevo: una botella para la tienda del pueblo.']] },
+      { x: -150, z: 150, r: 8, pickup: 'oil', text: 'Recoge la botella de aceite nuevo', dialog: [['Maestro de almazara', 'Etiqueta de la D.O. Aceite del Bajo Aragón. Llévala con cuidado, que es oro.']] },
+      { x: 18, z: 27, r: 9, text: 'Entrega el aceite en la tienda del pueblo', dialog: [['Tendera', '¡El primer aceite de la campaña! Con pan tostado y un tomate de la huerta, no hay manjar igual.']] },
+    ],
+  },
+  {
+    title: '6 · El agua de Los Arcos', reward: 110,
+    intro: [['Guarda de riego', 'Sin agua no hay huerta ni olivos. El acueducto de Los Arcos lleva el riego salvando el barranco desde hace generaciones.']],
+    steps: [
+      { x: 288, z: 78, r: 10, text: 'Cruza el Puente Nuevo sobre el Guadalope', dialog: [['Guarda de riego', 'El Guadalope nace en la sierra de Gúdar y aquí riega una de las huertas más famosas de Teruel.']] },
+      { x: 212, z: 224, r: 16, pickup: 'camera', text: 'Fotografía el acueducto de Los Arcos', dialog: [['Guarda de riego', 'Mira esos arcos: ingeniería sencilla y eterna al servicio del campo.']] },
+      { x: 54, z: 30, r: 8, text: 'Vuelve a la Nevera, en la calle Zaragoza', dialog: [['Guarda de riego', 'Y cuando no había frigoríficos, la nieve se guardaba aquí. El agua, siempre el agua.']] },
+    ],
+  },
+  {
+    title: '7 · La encomienda calatrava', reward: 110,
+    intro: [['Historiadora local', 'La Orden de Calatrava defendió esta frontera. Sube al castillo y mira el territorio como lo veían sus caballeros.']],
+    steps: [
+      { x: 118, z: 20, r: 9, text: 'Sube por la Calle del Pilar', dialog: [['Historiadora local', 'El cerro domina el río y los caminos a Alcañiz y Mas de las Matas.']] },
+      { x: 176, z: -100, r: 12, text: 'Llega a los restos del castillo calatravo', dialog: [['Historiadora local', 'Quedan lienzos y torres. Abajo, el pueblo creció a su sombra durante siglos.']] },
+      { x: -222, z: -114, r: 14, text: 'Cruza el pueblo hasta el Monte Calvario', dialog: [['Historiadora local', 'Desde el Calvario se entiende todo: plaza, huerta, río y sierras. Este es nuestro mapa.']] },
+    ],
+  },
+  {
+    title: '8 · Memoria de 1938', reward: 90,
+    intro: [['Archivo municipal', 'Calanda vivió la Guerra Civil en el frente de Aragón y la ofensiva de 1938. Recordarlo con respeto también es hacer pueblo.']],
+    steps: [
+      { x: -66, z: -98, r: 8, text: 'Recoge las flores en la Casa de Cultura', dialog: [['Archivo municipal', 'Guardamos documentos y testimonios para que la historia no se repita.']] },
+      { x: -66, z: -98, r: 6, pickup: 'flowers', text: 'Recoge el ramo', dialog: [['Archivo municipal', 'Llévalo al memorial del Monte Calvario, en silencio.']] },
+      { x: -196, z: -92, r: 9, text: 'Deposita las flores en el memorial', dialog: [['Archivo municipal', 'En memoria de todas las víctimas. La paz también se construye recordando.']] },
+    ],
+  },
+  {
+    title: '9 · Del Desierto al embalse', reward: 180,
+    intro: [['Tamborilera mayor', 'Última ruta: del silencio del Desierto de Calanda a las aguas del embalse. Coge un coche y a rodar por la ciudad sin ley.']],
+    steps: [
+      { x: -392, z: -268, r: 16, text: 'Conduce hasta el convento del Desierto de Calanda', dialog: [['Fraile carmelita', 'El pinar del Desierto es el pulmón y el retiro de Calanda. Respira.']] },
+      { x: 28, z: 356, r: 18, text: 'Cruza el término hasta la presa del embalse', dialog: [['Guarda de riego', 'Entre Peñas Blancas y la Ginebrosa, el Guadalope se remansa para regar todo el Bajo Aragón.']] },
+      { x: 0, z: 14, r: 11, text: 'Vuelve a la Plaza de España para la celebración', dialog: [['Tamborilera mayor', 'Buñuel, Pellicer, tambores, melocotones y aceite: ya conoces Buñuel City. ¡A tocar!']] },
+    ],
+  },
+];
+let activePickups = [];
+function clearPickups() { activePickups.forEach(p => pickupGroup.remove(p.obj)); activePickups = []; }
+function setupStepPickups(step) {
+  clearPickups();
+  if (!step || !step.pickup) return;
+  if (step.collect) {
+    for (let i = 0; i < step.collect + 3; i++) {
+      const obj = makePickup(step.pickup);
+      const x = step.x + rand(-34, 34), z = step.z + rand(-30, 30);
+      obj.position.set(x, groundHeight(x, z) + 1.5, z);
+      pickupGroup.add(obj);
+      activePickups.push({ obj, x, z });
+    }
+  } else {
+    const obj = makePickup(step.pickup);
+    obj.position.set(step.x, groundHeight(step.x, step.z) + 1.6, step.z);
+    pickupGroup.add(obj);
+    activePickups.push({ obj, x: step.x, z: step.z });
+  }
+}
+function currentStep() {
+  const m = MISSIONS[state.mission];
+  return m ? m.steps[state.step] : null;
+}
+
+// --- Entrada ----------------------------------------------------------------
+const keys = {};
+let camYaw = 0, camPitch = 0.34, camDist = 11;
+addEventListener('keydown', e => {
+  if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys[e.code] = true;
+  if (!state.playing) return;
+  if (e.code === 'KeyE' || e.code === 'KeyF') interact();
+  if (e.code === 'KeyH') honk();
+  if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyC') { state.camMode = (state.camMode + 1) % 3; toast(['Cámara normal', 'Cámara cercana', 'Cámara lejana'][state.camMode]); }
+  if (e.code === 'Tab') toggleBigmap();
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (state.bigmap) toggleBigmap(); else togglePause(); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+let dragging = false, lastPX = 0, lastPY = 0;
+canvas.addEventListener('pointerdown', e => { dragging = true; lastPX = e.clientX; lastPY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  camYaw -= (e.clientX - lastPX) * 0.0052;
+  camPitch = clamp(camPitch + (e.clientY - lastPY) * 0.004, -0.12, 1.15);
+  lastPX = e.clientX; lastPY = e.clientY;
+});
+canvas.addEventListener('pointerup', () => { dragging = false; });
+addEventListener('wheel', e => { if (state.playing) camDist = clamp(camDist + Math.sign(e.deltaY) * 1.6, 5, 26); }, { passive: true });
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+const touchVec = { x: 0, y: 0 };
+const touchBtn = {};
+{
+  const joy = $('joystick'), knob = $('joystick-knob');
+  let joyId = null;
+  const setKnob = (dx, dy) => { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; };
+  joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(joyId); });
+  joy.addEventListener('pointermove', e => {
+    if (e.pointerId !== joyId) return;
+    const r = joy.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy); if (d > 44) { dx *= 44 / d; dy *= 44 / d; }
+    touchVec.x = dx / 44; touchVec.y = dy / 44; setKnob(dx, dy);
+  });
+  const endJoy = e => { if (e.pointerId === joyId) { joyId = null; touchVec.x = touchVec.y = 0; setKnob(0, 0); } };
+  joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
+  document.querySelectorAll('#touch-buttons button').forEach(btn => {
+    const name = btn.dataset.btn;
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); touchBtn[name] = true;
+      if (name === 'action') interact();
+      if (name === 'horn') honk();
+    });
+    const off = () => { touchBtn[name] = false; };
+    btn.addEventListener('pointerup', off); btn.addEventListener('pointercancel', off); btn.addEventListener('pointerleave', off);
+  });
+  if ('ontouchstart' in window) $('touch').classList.remove('hidden');
+}
+function inputVector() {
+  let x = 0, y = 0;
+  if (keys.KeyW || keys.ArrowUp) y -= 1;
+  if (keys.KeyS || keys.ArrowDown) y += 1;
+  if (keys.KeyA || keys.ArrowLeft) x -= 1;
+  if (keys.KeyD || keys.ArrowRight) x += 1;
+  x += touchVec.x; y += touchVec.y;
+  const d = Math.hypot(x, y);
+  if (d > 1) { x /= d; y /= d; }
+  return { x, y, mag: Math.min(1, d) };
+}
+const running = () => keys.ShiftLeft || keys.ShiftRight || touchBtn.run;
+const braking = () => keys.Space || touchBtn.brake;
+
+// --- HUD --------------------------------------------------------------------
+let toastT = 0;
+function toast(msg, dur = 3.2) { const el = $('toast'); el.textContent = msg; el.classList.remove('hidden'); toastT = dur; }
+function showDialog(lines) { state.dialogQueue.push(...lines); }
+function updateHUD() {
+  $('money').textContent = state.money + ' €';
+  $('health-fill').style.width = clamp(state.health, 0, 100) + '%';
+  $('health-text').textContent = Math.round(state.health);
+  $('stars').textContent = state.wanted > 0 ? '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) : '';
+  const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
+  $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  const m = MISSIONS[state.mission], step = currentStep();
+  $('mission-box').classList.remove('hidden');
+  if (m && step) {
+    $('mission-title').textContent = m.title;
+    let txt = step.text;
+    if (step.collect) txt += ` (${state.collected}/${step.collect})`;
+    const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+    txt += ` · ${Math.round(dist2d(px, pz, step.x, step.z))} m`;
+    $('mission-text').textContent = txt;
+    $('mission-timer').textContent = state.missionTimer >= 0 ? '⏱ ' + Math.ceil(state.missionTimer) + ' s' : '';
+  } else {
+    $('mission-title').textContent = 'Buñuel City libre 🥁';
+    $('mission-text').textContent = 'Historia completada. Explora, recoge melocotones, reparte aceite desde la almazara y haz lo que quieras: es la ciudad sin ley.';
+    $('mission-timer').textContent = '';
+  }
+  if (state.inCar) {
+    $('speed').classList.remove('hidden');
+    $('speed').textContent = Math.round(Math.abs(state.inCar.speed) * 3.6) + ' km/h';
+  } else $('speed').classList.add('hidden');
+}
+function toggleMute() {
+  state.muted = !state.muted;
+  $('btn-mute').textContent = state.muted ? '🔇' : '🔊';
+  if (engineGain) engineGain.gain.value = 0;
+  if (sirenGain) sirenGain.gain.value = 0;
+}
+function togglePause(force) {
+  state.paused = force !== undefined ? force : !state.paused;
+  $('pause-screen').classList.toggle('hidden', !state.paused);
+}
+function toggleBigmap() {
+  state.bigmap = !state.bigmap;
+  $('bigmap-screen').classList.toggle('hidden', !state.bigmap);
+  if (state.bigmap) drawBigmap();
+}
+$('btn-mute').onclick = toggleMute;
+$('btn-pause').onclick = () => togglePause();
+$('btn-map').onclick = toggleBigmap;
+$('btn-camera').onclick = () => { state.camMode = (state.camMode + 1) % 3; };
+$('btn-resume').onclick = () => togglePause(false);
+$('bigmap-screen').onclick = toggleBigmap;
+$('btn-restart').onclick = () => {
+  localStorage.removeItem(SAVE_KEY);
+  state.money = 60; state.health = 100; state.wanted = 0; state.mission = 0; state.step = 0;
+  exitCar(true); playerState.x = 0; playerState.z = 26; state.time = 10.2;
+  startMission(0); togglePause(false); toast('Historia reiniciada. ¡A por Buñuel!');
+};
+
+// --- Misiones e interacción -------------------------------------------------
+function startMission(idx) {
+  state.mission = idx; state.step = 0; state.collected = 0;
+  const m = MISSIONS[idx];
+  if (!m) { marker.visible = false; clearPickups(); save(); return; }
+  showDialog(m.intro);
+  beginStep();
+  toast('Nueva misión: ' + m.title, 4);
+}
+function beginStep() {
+  const step = currentStep();
+  state.collected = 0;
+  state.missionTimer = step && step.timer ? step.timer : -1;
+  setupStepPickups(step);
+  if (step) {
+    marker.visible = true;
+    marker.position.set(step.x, groundHeight(step.x, step.z), step.z);
+  } else marker.visible = false;
+  save();
+}
+function completeStep() {
+  const m = MISSIONS[state.mission], step = currentStep();
+  if (step && step.dialog) showDialog(step.dialog);
+  state.step++;
+  if (state.step >= m.steps.length) {
+    state.money += m.reward;
+    sfx.mission();
+    toast(`✅ Misión completada: ${m.title} · +${m.reward} €`, 4.5);
+    spawnParticles(playerState.x, 3, playerState.z, 0xffd166, 26, 5, 1.6, -4);
+    spawnParticles(playerState.x, 3, playerState.z, 0xb23a48, 18, 4, 1.6, -4);
+    if (state.mission === 2) for (let i = 0; i < 8; i++) setTimeout(() => sfx.drum(), i * 260);
+    startMission(state.mission + 1);
+  } else {
+    sfx.pickup();
+    beginStep();
+  }
+  updateHUD();
+}
+function updateMissions(dt) {
+  const step = currentStep();
+  if (state.dialogQueue.length && state.dialogT <= 0) {
+    const [name, text] = state.dialogQueue.shift();
+    $('dialog-name').textContent = name;
+    $('dialog-text').textContent = text;
+    $('dialog').classList.remove('hidden');
+    state.dialogT = clamp(3.2 + text.length * 0.045, 4, 9);
+  }
+  if (state.dialogT > 0) {
+    state.dialogT -= dt;
+    if (state.dialogT <= 0 && !state.dialogQueue.length) $('dialog').classList.add('hidden');
+  }
+  if (!step) return;
+  if (state.missionTimer >= 0) {
+    state.missionTimer -= dt;
+    if (state.missionTimer <= 0) {
+      state.missionTimer = -1;
+      toast('⏱ Se acabó el tiempo: repite este paso, sin penalización.', 4);
+      beginStep();
+      return;
+    }
+  }
+  const px = state.inCar ? state.inCar.x : playerState.x;
+  const pz = state.inCar ? state.inCar.z : playerState.z;
+  for (let i = activePickups.length - 1; i >= 0; i--) {
+    const p = activePickups[i];
+    p.obj.rotation.y += dt * 2.2;
+    p.obj.position.y = groundHeight(p.x, p.z) + 1.55 + Math.sin(performance.now() * 0.003 + i) * 0.22;
+    if (dist2d(px, pz, p.x, p.z) < 3.4) {
+      pickupGroup.remove(p.obj); activePickups.splice(i, 1);
+      spawnParticles(p.x, 2, p.z, 0xffd166, 12, 3, 0.9);
+      if (step.collect) {
+        state.collected++; sfx.pickup();
+        toast(step.pickup === 'olive' ? `🫒 Caja de olivas ${state.collected}/${step.collect}` : `🍑 Melocotón ${state.collected}/${step.collect}`);
+        if (state.collected >= step.collect) { completeStep(); return; }
+      } else { completeStep(); return; }
+    }
+  }
+  if (!step.pickup && dist2d(px, pz, step.x, step.z) < step.r) completeStep();
+}
+function nearestCar(maxD = 4.6) {
+  let best = null, bd = maxD;
+  for (const c of cars) {
+    if (c.police && !c.active) continue;
+    const d = dist2d(playerState.x, playerState.z, c.x, c.z);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+function interact() {
+  if (!state.playing || state.paused) return;
+  initAudio();
+  if (state.inCar) { exitCar(); return; }
+  const car = nearestCar();
+  if (car) { enterCar(car); return; }
+  if (dist2d(playerState.x, playerState.z, 18, 27) < 8) {
+    if (state.money >= 10 && state.health < 100) { state.money -= 10; state.health = 100; sfx.money(); toast('🛒 Salud recuperada en la tienda (-10 €)'); }
+    else toast(state.health >= 100 ? 'Estás en plena forma.' : 'Necesitas 10 € para comprar.');
+    return;
+  }
+  if (dist2d(playerState.x, playerState.z, -150, 150) < 13 && !currentStep()) {
+    state.money += 40; sfx.money(); toast('🫒 Reparto de aceite entregado desde la almazara: +40 €');
+    return;
+  }
+  if (dist2d(playerState.x, playerState.z, 150, 108) < 13 && !currentStep()) {
+    state.money += 35; sfx.money(); toast('📦 Reparto entregado en la cooperativa: +35 €');
+    return;
+  }
+}
+function enterCar(car) {
+  if (car.driver && Math.abs(car.speed) > 0.5) addWanted(1, '¡Has cogido un coche en marcha!');
+  else if (car.driver) addWanted(1, 'El dueño ha avisado a la Guardia Civil…');
+  car.driver = false; car.route = -1;
+  state.inCar = car;
+  player.group.visible = false;
+  sfx.door();
+  camYaw = car.heading + Math.PI;
+  toast('🚗 Conduciendo · E para salir · Espacio derrape · H claxon', 3);
+  updateHUD();
+}
+function exitCar(force = false) {
+  const car = state.inCar;
+  if (!car) return;
+  if (!force && Math.abs(car.speed) > 6) { toast('Frena antes de salir del coche.'); return; }
+  const side = car.heading + Math.PI / 2;
+  playerState.x = car.x + Math.sin(side) * 2.4;
+  playerState.z = car.z + Math.cos(side) * 2.4;
+  playerState.y = groundHeight(playerState.x, playerState.z);
+  playerState.heading = car.heading;
+  state.inCar = null;
+  player.group.visible = true;
+  car.speed = 0;
+  sfx.door();
+  updateHUD();
+}
+function honk() {
+  if (!state.inCar) return;
+  sfx.horn();
+  for (const p of peds) if (dist2d(p.x, p.z, state.inCar.x, state.inCar.z) < 17) p.scared = 1.6;
+}
+function addWanted(n, msg) {
+  const before = state.wanted;
+  state.wanted = clamp(state.wanted + n, 0, 5);
+  state.wantedTimer = 26;
+  if (msg && state.wanted > before) toast('🚔 ' + msg, 3.6);
+  updateHUD();
+}
+function bustPlayer() {
+  const fine = 40 + state.wanted * 25;
+  state.money = Math.max(0, state.money - fine);
+  state.wanted = 0; state.bust = 0;
+  exitCar(true);
+  const fade = $('fade'); fade.style.opacity = 1;
+  setTimeout(() => {
+    playerState.x = 0; playerState.z = 26; playerState.y = 0; camYaw = 0;
+    fade.style.opacity = 0;
+    toast(`🚔 Detenido por la Guardia Civil. Multa: ${fine} €. De vuelta a la Plaza de España.`, 5);
+    updateHUD();
+  }, 480);
+}
+
+// --- Colisiones y jugador ---------------------------------------------------
+function collideCircle(pos, radius) {
+  let hit = false;
+  for (const c of colliders) {
+    const dx = pos.x - c.x, dz = pos.z - c.z;
+    if (Math.abs(dx) > c.hw + c.hd + radius || Math.abs(dz) > c.hw + c.hd + radius) continue;
+    const lx = dx * c.cos - dz * c.sin, lz = dx * c.sin + dz * c.cos;
+    const cx = clamp(lx, -c.hw, c.hw), cz = clamp(lz, -c.hd, c.hd);
+    let px = lx - cx, pz = lz - cz;
+    const d2 = px * px + pz * pz;
+    if (d2 > radius * radius) continue;
+    hit = true;
+    if (d2 < 0.0001) {
+      if (c.hw - Math.abs(lx) < c.hd - Math.abs(lz)) px = (lx >= 0 ? 1 : -1) * (c.hw + radius - Math.abs(lx)), pz = 0;
+      else px = 0, pz = (lz >= 0 ? 1 : -1) * (c.hd + radius - Math.abs(lz));
+      pos.x += px * c.cos + pz * c.sin;
+      pos.z += -px * c.sin + pz * c.cos;
+    } else {
+      const d = Math.sqrt(d2), push = (radius - d) / d;
+      px *= push; pz *= push;
+      pos.x += px * c.cos + pz * c.sin;
+      pos.z += -px * c.sin + pz * c.cos;
+    }
+  }
+  pos.x = clamp(pos.x, WORLD.minX, WORLD.maxX);
+  pos.z = clamp(pos.z, WORLD.minZ, WORLD.maxZ);
+  return hit;
+}
+const inWater = (x, z) => {
+  if (dist2d(x, z, 28, 452) < 105) return true;
+  if (x > 262 && x < 322 && z > -420 && z < 330 && !(x > 238 && x < 332 && Math.abs(z - (86 - (x - 240) * 0.174)) < 8)) return true;
+  return false;
+};
+let stepSoundT = 0;
+function updatePlayer(dt, t) {
+  const iv = inputVector();
+  const maxSpeed = running() ? 8.6 : 4.6;
+  let moving = 0;
+  if (iv.mag > 0.08) {
+    const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+    const rightX = -fwdZ, rightZ = fwdX;
+    let mx = fwdX * -iv.y + rightX * iv.x;
+    let mz = fwdZ * -iv.y + rightZ * iv.x;
+    const md = Math.hypot(mx, mz) || 1; mx /= md; mz /= md;
+    playerState.heading = angLerp(playerState.heading, Math.atan2(mx, mz), clamp(dt * 11, 0, 1));
+    const sp = maxSpeed * iv.mag * (inWater(playerState.x, playerState.z) ? 0.45 : 1);
+    playerState.x += mx * sp * dt;
+    playerState.z += mz * sp * dt;
+    moving = sp;
+    stepSoundT -= dt * sp;
+    if (stepSoundT <= 0 && playerState.grounded) { sfx.step(); stepSoundT = 2.4; }
+  }
+  collideCircle(playerState, 0.55);
+  const gy = groundHeight(playerState.x, playerState.z);
+  if ((keys.Space || touchBtn.jump) && playerState.grounded && !state.inCar) {
+    playerState.vy = 7.6; playerState.grounded = false; sfx.jump();
+    keys.Space = false; touchBtn.jump = false;
+  }
+  if (!playerState.grounded || playerState.y > gy) {
+    playerState.vy -= 22 * dt;
+    playerState.y += playerState.vy * dt;
+    if (playerState.y <= gy) { playerState.y = gy; playerState.vy = 0; playerState.grounded = true; }
+  } else playerState.y = gy;
+  playerState.speed = moving;
+  player.group.position.set(playerState.x, playerState.y, playerState.z);
+  player.group.rotation.y = playerState.heading;
+  animatePerson(player, playerState.grounded ? moving : 2.5, dt, t);
+  if (!playerState.grounded) { player.legL.rotation.x = 0.65; player.legR.rotation.x = -0.4; player.armL.rotation.x = -2.4; player.armR.rotation.x = -2.4; }
+  for (const p of freePeaches) {
+    if (!p.active) { p.respawn -= dt; if (p.respawn <= 0) { p.active = true; p.obj.visible = true; } continue; }
+    p.obj.rotation.y += dt * 2;
+    p.obj.position.y = 1.4 + Math.sin(t * 2.4 + p.x) * 0.18;
+    if (dist2d(playerState.x, playerState.z, p.x, p.z) < 2.6) {
+      p.active = false; p.obj.visible = false; p.respawn = 45;
+      state.money += 4; sfx.money(); toast('🍑 Melocotón recogido: +4 €', 1.8);
+      spawnParticles(p.x, 1.8, p.z, 0xf59b4c, 10, 2.6, 0.8);
+      updateHUD();
+    }
+  }
+  const prompt = $('prompt');
+  const car = nearestCar();
+  if (car && !state.inCar) { prompt.textContent = 'Pulsa E para conducir'; prompt.classList.remove('hidden'); }
+  else if (dist2d(playerState.x, playerState.z, 18, 27) < 8) { prompt.textContent = 'E · Tienda: recuperar salud (10 €)'; prompt.classList.remove('hidden'); }
+  else if (dist2d(playerState.x, playerState.z, -150, 150) < 13 && !currentStep()) { prompt.textContent = 'E · Almazara: reparto de aceite (+40 €)'; prompt.classList.remove('hidden'); }
+  else prompt.classList.add('hidden');
+}
+function syncCarMesh(car, dt) {
+  const y = groundHeight(car.x, car.z);
+  car.group.position.set(car.x, y, car.z);
+  car.group.rotation.y = car.heading;
+  car.group.rotation.z = lerp(car.group.rotation.z, -car.steer * clamp(Math.abs(car.speed) / 34, 0, 1) * 0.16, dt * 6);
+  const spin = car.speed * dt / 0.37;
+  car.wheels.forEach(w => { w.rotation.x += spin; });
+  car.frontPivots.forEach(p => { p.rotation.y = car.steer; });
+  if (car.health < 45 && Math.random() < dt * (car.health < 20 ? 22 : 9))
+    spawnParticles(car.x + Math.sin(car.heading) * 2, y + 1.3, car.z + Math.cos(car.heading) * 2, 0x555c66, 2, 0.7, 1.5, 2.2);
+}
+function updateDriving(dt) {
+  const car = state.inCar;
+  const iv = inputVector();
+  const throttle = -iv.y;
+  const steerInput = -iv.x;
+  const maxF = 38, maxR = 11;
+  if (throttle > 0.05) car.speed += 17 * throttle * dt * (1 - clamp(car.speed / maxF, 0, 1) * 0.75);
+  else if (throttle < -0.05) {
+    if (car.speed > 0.6) car.speed -= 30 * dt;
+    else car.speed = Math.max(car.speed + 11 * throttle * dt, -maxR);
+  }
+  const drag = braking() ? 1.5 : 0.32;
+  car.speed -= car.speed * drag * dt * (Math.abs(car.speed) > 1 ? 1 : 2.2);
+  if (Math.abs(car.speed) < 0.04 && Math.abs(throttle) < 0.05) car.speed = 0;
+  const steerMax = 0.62 / (1 + Math.abs(car.speed) * 0.055);
+  car.steer = lerp(car.steer, steerInput * steerMax, clamp(dt * 9, 0, 1));
+  if (Math.abs(car.speed) > 0.15) {
+    const turn = car.steer * clamp(Math.abs(car.speed) / 7, 0, 1.6) * (braking() ? 1.55 : 1);
+    car.heading += turn * dt * Math.sign(car.speed) * 1.55;
+  }
+  const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+  const grip = braking() ? 2.1 : 8.5;
+  car.vx = lerp(car.vx, fx * car.speed, clamp(dt * grip, 0, 1));
+  car.vz = lerp(car.vz, fz * car.speed, clamp(dt * grip, 0, 1));
+  car.x += car.vx * dt; car.z += car.vz * dt;
+  const hitWall = collideCircle(car, 1.85);
+  if (hitWall && Math.abs(car.speed) > 4) {
+    const dmg = Math.abs(car.speed) * 0.55;
+    car.health = Math.max(0, car.health - dmg);
+    state.health = Math.max(5, state.health - dmg * 0.22);
+    sfx.crash(Math.abs(car.speed) / 60);
+    spawnParticles(car.x + fx * 2, 1, car.z + fz * 2, 0xffc94d, 12, 3.4, 0.6);
+    if (Math.abs(car.speed) > 9) addWanted(1);
+    car.speed *= -0.22; car.vx *= -0.2; car.vz *= -0.2;
+    updateHUD();
+  }
+  if (inWater(car.x, car.z)) { car.speed *= (1 - dt * 1.6); if (Math.random() < dt * 6) spawnParticles(car.x, 0.6, car.z, 0x9fd4ee, 6, 2.4, 0.7); }
+  syncCarMesh(car, dt);
+  for (const p of peds) {
+    if (p.fallen > 0) continue;
+    if (dist2d(p.x, p.z, car.x, car.z) < 2.3 && Math.abs(car.speed) > 2.5) {
+      p.fallen = 3.2; p.scared = 2;
+      addWanted(1, '¡Has atropellado a un vecino! (se está levantando)');
+      sfx.crash(0.18);
+    }
+  }
+  for (const other of cars) {
+    if (other === car || (other.police && !other.active)) continue;
+    if (dist2d(other.x, other.z, car.x, car.z) < 4.1) {
+      const rel = Math.abs(car.speed - other.speed);
+      if (rel > 3.5) {
+        car.health = Math.max(0, car.health - rel * 0.7);
+        other.health = Math.max(0, other.health - rel * 0.7);
+        sfx.crash(rel / 55);
+        spawnParticles((car.x + other.x) / 2, 1, (car.z + other.z) / 2, 0xffc94d, 14, 3.6, 0.6);
+        if (rel > 8) addWanted(1);
+      }
+      const push = Math.atan2(other.x - car.x, other.z - car.z);
+      other.x += Math.sin(push) * 2.4 * dt * 8; other.z += Math.cos(push) * 2.4 * dt * 8;
+      car.speed *= 0.72;
+    }
+  }
+  playerState.x = car.x; playerState.z = car.z;
+  $('prompt').classList.add('hidden');
+}
+function updateTraffic(dt) {
+  for (const car of cars) {
+    if (car === state.inCar || car.police || car.route < 0) continue;
+    const route = ROUTES[car.route];
+    const [tx, tz] = route[car.wp];
+    if (dist2d(car.x, car.z, tx, tz) < 9) { car.wp = (car.wp + 1) % route.length; continue; }
+    const desired = Math.atan2(tx - car.x, tz - car.z);
+    let dh = (desired - car.heading) % (Math.PI * 2);
+    if (dh > Math.PI) dh -= Math.PI * 2; if (dh < -Math.PI) dh += Math.PI * 2;
+    car.steer = clamp(dh * 1.4, -0.55, 0.55);
+    car.heading += clamp(dh, -dt * 1.15, dt * 1.15) * clamp(Math.abs(car.speed) / 6, 0.25, 1);
+    let target = Math.abs(dh) > 0.65 ? 5.5 : 11.5;
+    const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+    const aheadX = car.x + fx * 9, aheadZ = car.z + fz * 9;
+    const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+    if (dist2d(aheadX, aheadZ, px, pz) < 5.2) {
+      target = 0;
+      car.honkCd -= dt;
+      if (car.honkCd <= 0 && dist2d(car.x, car.z, px, pz) < 20) { sfx.horn(); car.honkCd = 4; }
+    }
+    for (const p of peds) if (p.fallen <= 0 && dist2d(aheadX, aheadZ, p.x, p.z) < 4) target = 0;
+    for (const o of cars) if (o !== car && dist2d(aheadX, aheadZ, o.x, o.z) < 5) target = Math.min(target, Math.abs(o.speed));
+    car.speed = lerp(car.speed, target, clamp(dt * (target < car.speed ? 2.4 : 0.8), 0, 1));
+    car.x += fx * car.speed * dt; car.z += fz * car.speed * dt;
+    car.vx = fx * car.speed; car.vz = fz * car.speed;
+    syncCarMesh(car, dt);
+  }
+}
+function updatePeds(dt, t) {
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  const carSpeed = state.inCar ? Math.abs(state.inCar.speed) : 0;
+  for (const p of peds) {
+    if (p.fallen > 0) {
+      p.fallen -= dt;
+      p.group.rotation.x = lerp(p.group.rotation.x, -Math.PI / 2 + 0.12, dt * 7);
+      p.group.position.set(p.x, groundHeight(p.x, p.z) + 0.35, p.z);
+      if (p.fallen <= 0) { p.group.rotation.x = 0; p.scared = 2.5; }
+      continue;
+    }
+    p.scared = Math.max(0, p.scared - dt);
+    const dPlayer = dist2d(p.x, p.z, px, pz);
+    let sp = 0;
+    if (p.scared > 0 || (state.inCar && carSpeed > 4 && dPlayer < 13)) {
+      p.heading = angLerp(p.heading, Math.atan2(p.x - px, p.z - pz), dt * 6);
+      sp = 4.6;
+    } else if (p.wait > 0) {
+      p.wait -= dt;
+      if (p.wait <= 0) { const spot = pick(PED_SPOTS); p.tx = spot[0] + rand(-9, 9); p.tz = spot[1] + rand(-9, 9); }
+    } else {
+      if (dist2d(p.x, p.z, p.tx, p.tz) < 2.2) p.wait = rand(1.5, 6);
+      else { p.heading = angLerp(p.heading, Math.atan2(p.tx - p.x, p.tz - p.z), dt * 3.2); sp = p.speed; }
+    }
+    if (sp > 0) { p.x += Math.sin(p.heading) * sp * dt; p.z += Math.cos(p.heading) * sp * dt; collideCircle(p, 0.5); }
+    p.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
+    p.group.rotation.y = p.heading;
+    animatePerson(p, sp, dt, t);
+  }
+}
+function updatePolice(dt, t) {
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  const wantCount = state.wanted === 0 ? 0 : Math.min(1 + Math.floor(state.wanted / 2), 4);
+  policeCars.forEach((car, i) => {
+    const should = i < wantCount;
+    if (should && !car.active) {
+      car.active = true; car.group.visible = true; car.health = 100;
+      const a = rand(0, Math.PI * 2);
+      car.x = px + Math.sin(a) * 95; car.z = pz + Math.cos(a) * 95;
+      car.heading = Math.atan2(px - car.x, pz - car.z); car.speed = 0;
+    } else if (!should && car.active) { car.active = false; car.group.visible = false; }
+    if (!car.active) return;
+    const d = dist2d(car.x, car.z, px, pz);
+    const desired = Math.atan2(px - car.x, pz - car.z);
+    let dh = (desired - car.heading) % (Math.PI * 2);
+    if (dh > Math.PI) dh -= Math.PI * 2; if (dh < -Math.PI) dh += Math.PI * 2;
+    car.steer = clamp(dh * 1.5, -0.6, 0.6);
+    car.heading += clamp(dh, -dt * 1.5, dt * 1.5) * clamp(Math.abs(car.speed) / 7, 0.3, 1);
+    const target = d < 7 ? 0 : 15 + state.wanted * 2.6;
+    car.speed = lerp(car.speed, target, clamp(dt * 1.1, 0, 1));
+    car.x += Math.sin(car.heading) * car.speed * dt;
+    car.z += Math.cos(car.heading) * car.speed * dt;
+    collideCircle(car, 1.85);
+    syncCarMesh(car, dt);
+    if (car.beacon) {
+      const phase = Math.sin(t * 11 + i * 2) > 0;
+      car.beacon.userData.b1.material.emissiveIntensity = phase ? 3.2 : 0.15;
+      car.beacon.userData.b2.material.emissiveIntensity = phase ? 0.15 : 3.2;
+    }
+  });
+  const playerSpeed = state.inCar ? Math.abs(state.inCar.speed) : playerState.speed;
+  const close = policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 8.5);
+  if (close && playerSpeed < 3.2 && state.wanted > 0) {
+    state.bust += dt;
+    if (state.bust > 0.4) toast(`🚔 ¡Alto! Detención en ${Math.max(0, 2.6 - state.bust).toFixed(1)} s…`, 0.6);
+    if (state.bust > 2.6) bustPlayer();
+  } else state.bust = Math.max(0, state.bust - dt * 1.6);
+  if (state.wanted > 0) {
+    state.wantedTimer -= dt;
+    if (state.wantedTimer <= 0) {
+      state.wanted--; state.wantedTimer = 26;
+      toast(state.wanted === 0 ? '✅ La Guardia Civil te ha perdido de vista.' : 'La búsqueda baja a ' + state.wanted + ' ★');
+      updateHUD();
+    }
+  }
+  if (sirenGain) {
+    const anyClose = policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 85);
+    sirenGain.gain.value = (!state.muted && anyClose) ? 0.028 : 0;
+    if (sirenOsc) sirenOsc.frequency.value = 720 + Math.sin(t * 5.2) * 190;
+  }
+}
+
+// --- Día/noche, cámara, zonas y mapas --------------------------------------
+const skyDay = new THREE.Color(0x87bfe8), skyDusk = new THREE.Color(0xf2a56b),
+      skyNight = new THREE.Color(0x0d1526), fogDay = new THREE.Color(0xa8c8e8), tmpColor = new THREE.Color();
+function updateSky(dt) {
+  state.time = (state.time + dt / 150) % 24;
+  const ang = (state.time - 6) / 12 * Math.PI;
+  const elev = Math.sin(ang);
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  sun.position.set(px + Math.cos(ang) * 320, Math.max(elev, -0.25) * 340 + 30, pz + 150);
+  sun.target.position.set(px, 0, pz);
+  sun.intensity = clamp(elev, 0, 1) * 2.5;
+  sun.color.setHSL(0.1, clamp(0.75 - elev, 0.08, 0.7), 0.72);
+  hemi.intensity = 0.22 + clamp(elev, 0, 1) * 0.68;
+  const dayF = clamp((elev + 0.12) / 0.45, 0, 1);
+  const duskF = clamp(1 - Math.abs(elev) / 0.32, 0, 1) * (state.time > 4 && state.time < 21 ? 1 : 0);
+  tmpColor.copy(skyNight).lerp(skyDay, dayF).lerp(skyDusk, duskF * 0.55);
+  scene.background.copy(tmpColor);
+  scene.fog.color.copy(tmpColor).lerp(fogDay, dayF * 0.4);
+  scene.fog.near = 200 + dayF * 90; scene.fog.far = 620 + dayF * 330;
+  sunBall.position.set(px + Math.cos(ang) * 950, elev * 760, pz - 420);
+  moonBall.position.set(px - Math.cos(ang) * 950, -elev * 700 + 120, pz + 380);
+  starMat.opacity = clamp(-elev * 1.6, 0, 0.95);
+  const night = clamp(-elev * 2.2 + 0.25, 0, 1);
+  MAT.lampHead.emissiveIntensity = night * 2.6;
+  MAT.window.emissiveIntensity = night * 0.85;
+  plazaLight.intensity = night * 260;
+  for (const car of cars) {
+    car.headMat.emissiveIntensity = night * 2.4;
+    car.tailMat.emissiveIntensity = 0.25 + night * 1.4;
+    car.headlight.intensity = (car === state.inCar) ? night * 320 : 0;
+  }
+  for (const c of clouds) { c.position.x += dt * 2.1; if (c.position.x > 720) c.position.x = -720; }
+  for (const w of waterMeshes) w.position.y = (w.geometry.type === 'CircleGeometry' ? 0.35 : 0.12) + Math.sin(performance.now() * 0.0012 + w.position.x * 0.05) * 0.045;
+  drumBeatT -= dt;
+  if (drumBeatT <= 0 && dist2d(px, pz, 0, 10) < 85 && state.playing && !state.muted) { sfx.drum(); drumBeatT = 1.7; }
+  if (engineGain && engineOsc) {
+    if (state.inCar && !state.muted) {
+      engineGain.gain.value = 0.035 + Math.abs(state.inCar.speed) / 38 * 0.05;
+      engineOsc.frequency.value = 52 + Math.abs(state.inCar.speed) * 3.4 + (inputVector().y < 0 ? 14 : 0);
+    } else engineGain.gain.value = 0;
+  }
+}
+const camTarget = new THREE.Vector3(0, 2, 26);
+function updateCamera(dt) {
+  const focus = state.inCar
+    ? new THREE.Vector3(state.inCar.x, groundHeight(state.inCar.x, state.inCar.z) + 1.7, state.inCar.z)
+    : new THREE.Vector3(playerState.x, playerState.y + 1.85, playerState.z);
+  if (!dragging) {
+    const heading = state.inCar ? state.inCar.heading : playerState.heading;
+    const speed = state.inCar ? Math.abs(state.inCar.speed) : playerState.speed;
+    if (speed > (state.inCar ? 4 : 2.2)) camYaw = angLerp(camYaw, heading + Math.PI, clamp(dt * (state.inCar ? 1.7 : 1.1), 0, 1));
+  }
+  const baseDist = [11, 6.5, 19][state.camMode] * (state.inCar ? 1.45 : 1);
+  const dist = clamp(baseDist + (camDist - 11) * 0.55, 4.5, 34);
+  const cx = focus.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
+  const cz = focus.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
+  const cy = focus.y + Math.sin(camPitch) * dist + 0.6;
+  camera.position.lerp(new THREE.Vector3(cx, Math.max(cy, groundHeight(cx, cz) + 1.1), cz), clamp(dt * 7.5, 0, 1));
+  camTarget.lerp(focus, clamp(dt * 11, 0, 1));
+  camera.lookAt(camTarget);
+  const targetFov = state.inCar ? 58 + clamp(Math.abs(state.inCar.speed) / 38, 0, 1) * 13 : 58;
+  if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = lerp(camera.fov, targetFov, dt * 3.5); camera.updateProjectionMatrix(); }
+}
+function updateZoneAndPoi() {
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  let best = '', bd = 1e9;
+  for (const [x, z, r, name] of ZONES) {
+    const d = dist2d(px, pz, x, z);
+    if (d < r && d < bd) { bd = d; best = name; }
+  }
+  if (!best) best = roadNameAt(px, pz) || 'Término de Calanda';
+  if (best !== state.zone) { state.zone = best; $('zone-label').textContent = best; }
+  let poi = null, pd = 1e9;
+  for (const p of POIS) { const d = dist2d(px, pz, p.x, p.z); if (d < p.r && d < pd) { pd = d; poi = p; } }
+  if (poi !== state.poi) {
+    state.poi = poi;
+    if (poi) { $('poi-name').textContent = '📍 ' + poi.name; $('poi-desc').textContent = poi.desc; $('poi-card').classList.remove('hidden'); }
+    else $('poi-card').classList.add('hidden');
+  }
+}
+const mm = $('minimap').getContext('2d');
+function drawMinimap() {
+  const S = 190, C = S / 2, scale = 0.62;
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  mm.clearRect(0, 0, S, S);
+  mm.save();
+  mm.beginPath(); mm.arc(C, C, C - 2, 0, Math.PI * 2); mm.clip();
+  mm.fillStyle = '#77894f'; mm.fillRect(0, 0, S, S);
+  mm.fillStyle = '#5f8f42'; mm.fillRect(C + (230 - px) * scale, 0, S, S);
+  const toMap = (x, z) => [C + (x - px) * scale, C + (z - pz) * scale];
+  mm.strokeStyle = '#3d8ab5'; mm.lineWidth = 7; mm.lineCap = 'round';
+  mm.beginPath(); [[300, -300], [292, 0], [292, 78], [215, 265], [70, 420]].forEach(([x, z], i) => { const [mx, my] = toMap(x, z); i ? mm.lineTo(mx, my) : mm.moveTo(mx, my); }); mm.stroke();
+  mm.fillStyle = '#3d8ab5';
+  const [ex, ey] = toMap(28, 452); mm.beginPath(); mm.ellipse(ex, ey, 62, 42, 0, 0, Math.PI * 2); mm.fill();
+  for (const [x1, z1, x2, z2, w, type] of ROADS) {
+    mm.strokeStyle = type === 'track' ? '#b39b6d' : '#e8e2d2';
+    mm.lineWidth = Math.max(2, w * scale * 0.8);
+    const [ax, ay] = toMap(x1, z1), [bx, by] = toMap(x2, z2);
+    mm.beginPath(); mm.moveTo(ax, ay); mm.lineTo(bx, by); mm.stroke();
+  }
+  const step = currentStep();
+  if (step) {
+    let [mx, my] = toMap(step.x, step.z);
+    const d = Math.hypot(mx - C, my - C);
+    if (d > C - 16) { mx = C + (mx - C) / d * (C - 16); my = C + (my - C) / d * (C - 16); }
+    mm.fillStyle = '#ffd166'; mm.strokeStyle = '#7a5210'; mm.lineWidth = 2;
+    mm.beginPath(); mm.arc(mx, my, 8 + Math.sin(performance.now() * 0.006) * 1.6, 0, Math.PI * 2); mm.fill(); mm.stroke();
+    mm.fillStyle = '#7a5210'; mm.font = 'bold 11px Arial'; mm.textAlign = 'center'; mm.fillText('!', mx, my + 4);
+  }
+  for (const c of policeCars) if (c.active) { const [mx, my] = toMap(c.x, c.z); mm.fillStyle = Math.sin(performance.now() * 0.012) > 0 ? '#ff4444' : '#4466ff'; mm.beginPath(); mm.arc(mx, my, 5, 0, Math.PI * 2); mm.fill(); }
+  const heading = state.inCar ? state.inCar.heading : playerState.heading;
+  mm.save(); mm.translate(C, C); mm.rotate(Math.atan2(Math.sin(heading), -Math.cos(heading)) + Math.PI);
+  mm.fillStyle = '#ffffff'; mm.strokeStyle = '#222'; mm.lineWidth = 1.6;
+  mm.beginPath(); mm.moveTo(0, -11); mm.lineTo(7, 8); mm.lineTo(0, 4); mm.lineTo(-7, 8); mm.closePath(); mm.fill(); mm.stroke();
+  mm.restore();
+  mm.restore();
+  mm.fillStyle = '#fff'; mm.font = 'bold 15px Arial'; mm.textAlign = 'center';
+  mm.fillText('N', C, 19);
+}
+function drawBigmap() {
+  const c = $('bigmap'), g = c.getContext('2d');
+  const sx = x => (x - WORLD.minX) / (WORLD.maxX - WORLD.minX) * c.width;
+  const sz = z => (z - WORLD.minZ) / (WORLD.maxZ - WORLD.minZ) * c.height;
+  g.fillStyle = '#8a9a5b'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#5f8f42'; g.fillRect(sx(230), sz(-60), c.width - sx(230), sz(330) - sz(-60));
+  g.fillStyle = '#6d8a52'; g.fillRect(0, 0, sx(-210), sz(-130));
+  g.strokeStyle = '#3d8ab5'; g.lineWidth = 9; g.lineCap = 'round';
+  g.beginPath(); [[300, -460], [292, 0], [292, 78], [215, 265], [70, 420]].forEach(([x, z], i) => i ? g.lineTo(sx(x), sz(z)) : g.moveTo(sx(x), sz(z))); g.stroke();
+  g.lineWidth = 6; g.beginPath(); [[-560, -40], [-180, 58], [292, 78]].forEach(([x, z], i) => i ? g.lineTo(sx(x), sz(z)) : g.moveTo(sx(x), sz(z))); g.stroke();
+  g.fillStyle = '#3d8ab5'; g.beginPath(); g.ellipse(sx(28), sz(452), 95, 62, 0, 0, Math.PI * 2); g.fill();
+  for (const [x1, z1, x2, z2, w, type] of ROADS) {
+    g.strokeStyle = type === 'track' ? '#c2a878' : '#f0ead8';
+    g.lineWidth = Math.max(2, w * 0.55);
+    g.beginPath(); g.moveTo(sx(x1), sz(z1)); g.lineTo(sx(x2), sz(z2)); g.stroke();
+  }
+  g.fillStyle = '#d9c9a8'; g.fillRect(sx(-215), sz(-140), sx(205) - sx(-215), sz(95) - sz(-140));
+  g.font = 'bold 15px Arial'; g.textAlign = 'center';
+  const label = (x, z, txt, color = '#2c2416') => { g.fillStyle = 'rgba(255,252,240,.78)'; const w = g.measureText(txt).width; g.fillRect(sx(x) - w / 2 - 4, sz(z) - 12, w + 8, 19); g.fillStyle = color; g.fillText(txt, sx(x), sz(z) + 3); };
+  label(0, 4, 'PLAZA DE ESPAÑA'); label(-84, -34, 'Centro Buñuel'); label(158, -92, 'Templo del Pilar');
+  label(-152, 30, 'Plaza de la Hoya'); label(-116, 50, 'Arco de San Roque'); label(196, 40, 'Plaza de toros');
+  label(-222, -128, 'Monte Calvario'); label(212, 238, 'Los Arcos'); label(288, 62, 'Puente Nuevo');
+  label(28, 452, 'EMBALSE'); label(-392, -288, 'DESIERTO'); label(400, 90, 'HUERTA · melocotón');
+  label(-150, 168, 'ALMAZARA · aceite'); label(-330, 250, 'OLIVARES');
+  label(-380, 130, 'N-211'); label(430, 140, 'N-420'); label(-140, -330, 'A-1407 Andorra'); label(420, 380, 'A-226 Mas de las Matas');
+  const step = currentStep();
+  if (step) { g.fillStyle = '#ffd166'; g.strokeStyle = '#7a5210'; g.lineWidth = 2.5; g.beginPath(); g.arc(sx(step.x), sz(step.z), 13, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = '#7a5210'; g.font = 'bold 16px Arial'; g.fillText('!', sx(step.x), sz(step.z) + 5); }
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  g.fillStyle = '#fff'; g.strokeStyle = '#222'; g.lineWidth = 2.5;
+  g.beginPath(); g.arc(sx(px), sz(pz), 8, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = '#2c2416'; g.font = 'bold 22px Arial'; g.fillText('N ↑', c.width - 42, 34);
+}
+
+// --- Arranque y bucle principal --------------------------------------------
+function startGame(continueSave) {
+  initAudio();
+  if (continueSave) {
+    const s = loadSave();
+    if (s) { state.money = s.money ?? 60; state.mission = s.mission ?? 0; state.step = s.step ?? 0; state.time = s.time ?? 10.2; }
+  }
+  state.playing = true;
+  $('start-screen').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  if ('ontouchstart' in window) $('touch').classList.remove('hidden');
+  const m = MISSIONS[state.mission];
+  if (m) { if (!continueSave || state.step === 0) showDialog(m.intro); beginStep(); toast('Misión: ' + m.title, 4); }
+  else { marker.visible = false; toast('Buñuel City libre: historia completada 🥁', 4); }
+  updateHUD();
+}
+$('btn-play').onclick = () => startGame(false);
+{
+  const s = loadSave();
+  if (s && (s.mission > 0 || s.step > 0)) {
+    const btn = $('btn-continue');
+    btn.classList.remove('hidden');
+    btn.textContent = `Continuar · misión ${Math.min(s.mission + 1, MISSIONS.length)} de ${MISSIONS.length}`;
+    btn.onclick = () => startGame(true);
+  }
+}
+let lastT = performance.now(), hudT = 0, saveT = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = clamp((now - lastT) / 1000, 0.001, 0.05);
+  lastT = now;
+  const t = now / 1000;
+  if (state.playing && !state.paused && !state.bigmap) {
+    if (state.inCar) updateDriving(dt); else updatePlayer(dt, t);
+    updateTraffic(dt);
+    updatePeds(dt, t);
+    updatePolice(dt, t);
+    updateMissions(dt);
+    updateZoneAndPoi();
+    if (state.health < 100 && state.wanted === 0) state.health = Math.min(100, state.health + dt * 0.55);
+    if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.add('hidden'); }
+    hudT -= dt;
+    if (hudT <= 0) { updateHUD(); hudT = 0.18; }
+    saveT -= dt;
+    if (saveT <= 0) { save(); saveT = 12; }
+    drawMinimap();
+  } else if (!state.playing) {
+    const a = t * 0.07;
+    camera.position.set(Math.sin(a) * 85, 34 + Math.sin(t * 0.16) * 6, 10 + Math.cos(a) * 85);
+    camera.lookAt(0, 7, -8);
+    updateTraffic(dt); updatePeds(dt, t);
+  }
+  if (marker.visible) {
+    ringM.scale.setScalar(1 + Math.sin(t * 4) * 0.13);
+    coneM.position.y = 7 + Math.sin(t * 2.6) * 0.7;
+    coneM.rotation.y += dt * 2.4;
+    beam.material.opacity = 0.17 + Math.sin(t * 3.2) * 0.06;
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.t += dt;
+    p.vy += p.gravity * dt;
+    p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+    p.m.material.opacity = 0.9 * (1 - p.t / p.life);
+    if (p.t >= p.life) { scene.remove(p.m); p.m.material.dispose(); particles.splice(i, 1); }
+  }
+  updateSky(state.playing && !state.paused ? dt : dt * 0.25);
+  if (state.playing) updateCamera(dt);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, colliders, cars, peds, peachTrees };

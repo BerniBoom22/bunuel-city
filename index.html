@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Buñuel City — La ciudad sin ley · Calanda 3D</title>
+<meta name="description" content="Buñuel City: videojuego web 3D original de mundo abierto ambientado en una recreación estilizada de Calanda, Teruel, la ciudad de Luis Buñuel. Tambores, cine, melocotón tardío, Los Arcos y el embalse.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game"></canvas>
+  <div id="hud" class="hidden">
+    <div id="hud-top-left">
+      <canvas id="minimap" width="190" height="190"></canvas>
+      <div id="zone-label">Plaza de España</div>
+    </div>
+    <div id="hud-top-right">
+      <div id="stars" title="Nivel de búsqueda"></div>
+      <div id="money">0 €</div>
+      <div id="clock">10:00</div>
+      <div id="health-bar"><div id="health-fill"></div><span id="health-text">100</span></div>
+      <div id="speed" class="hidden">0 km/h</div>
+    </div>
+    <div id="mission-box" class="hidden">
+      <div id="mission-kicker">BUÑUEL CITY: LA CIUDAD SIN LEY · HISTORIA DE CALANDA</div>
+      <div id="mission-title">—</div>
+      <div id="mission-text"></div>
+      <div id="mission-timer"></div>
+    </div>
+    <div id="toast" class="hidden"></div>
+    <div id="poi-card" class="hidden"><div id="poi-name"></div><div id="poi-desc"></div></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="dialog" class="hidden"><div id="dialog-name">—</div><div id="dialog-text"></div></div>
+    <div id="hud-buttons">
+      <button id="btn-mute" title="Silencio (M)">🔊</button>
+      <button id="btn-pause" title="Pausa (P)">⏸</button>
+      <button id="btn-map" title="Mapa completo (Tab)">🗺</button>
+      <button id="btn-camera" title="Cambiar cámara (C)">🎥</button>
+    </div>
+    <div id="vignette"></div>
+  </div>
+  <div id="touch" class="hidden">
+    <div id="joystick"><div id="joystick-knob"></div></div>
+    <div id="touch-buttons">
+      <button data-btn="action">E</button>
+      <button data-btn="jump">⬆</button>
+      <button data-btn="run">🏃</button>
+      <button data-btn="brake">🛑</button>
+      <button data-btn="horn">📯</button>
+    </div>
+  </div>
+  <div id="start-screen">
+    <div class="panel">
+      <div class="kicker">CALANDA · BAJO ARAGÓN · TERUEL</div>
+      <h1>BUÑUEL<br><span>CITY</span></h1>
+      <p class="subtitle">La ciudad sin ley</p>
+      <p class="tagline">Un sandbox 3D original en el pueblo de Luis Buñuel: tambores que
+      suenan en el cine, la iglesia sin torre, el milagro de Pellicer, melocotones
+      con denominación de origen, Los Arcos y el embalse. A pie o en coche, tú mandas.</p>
+      <button id="btn-play">▶ &nbsp;Jugar en 3D</button>
+      <button id="btn-continue" class="secondary hidden">Continuar partida guardada</button>
+      <div class="controls-grid">
+        <div><kbd>W A S D</kbd> / flechas</div><div>Moverse · conducir</div>
+        <div><kbd>Ratón</kbd> arrastrar</div><div>Girar cámara · rueda: zoom</div>
+        <div><kbd>Shift</kbd></div><div>Correr</div>
+        <div><kbd>Espacio</kbd></div><div>Saltar · freno de mano / derrape</div>
+        <div><kbd>E</kbd></div><div>Entrar / salir del coche · interactuar</div>
+        <div><kbd>H</kbd> · <kbd>C</kbd></div><div>Claxon · cámara</div>
+        <div><kbd>Tab</kbd></div><div>Mapa completo</div>
+        <div><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>M</kbd></div><div>Pausa · silencio</div>
+      </div>
+      <p class="small">En móvil: joystick virtual, botones en pantalla y arrastrar para la cámara.
+      La cadena de misiones recorre la historia real del pueblo, con Buñuel como hilo
+      conductor, y guarda tu progreso.</p>
+      <p class="small"><a href="https://berniboom22.github.io/calanda-rompida/">¿Prefieres la versión clásica 2D «Calanda: Rompida»? Jugar al clásico →</a></p>
+    </div>
+  </div>
+  <div id="pause-screen" class="hidden">
+    <div class="panel small-panel">
+      <h2>Pausa</h2>
+      <p>El tambor descansa un momento.</p>
+      <button id="btn-resume">Seguir jugando</button>
+      <button id="btn-restart" class="secondary">Reiniciar historia</button>
+      <p class="small"><a href="https://berniboom22.github.io/calanda-rompida/">Versión clásica 2D «Calanda: Rompida»</a></p>
+    </div>
+  </div>
+  <div id="bigmap-screen" class="hidden">
+    <canvas id="bigmap" width="920" height="680"></canvas>
+    <div class="bigmap-hint">Buñuel City · Calanda y su término · pulsa <kbd>Tab</kbd> o toca para cerrar</div>
+  </div>
+  <div id="fade"></div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
