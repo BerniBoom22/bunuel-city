@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Buñuel City — La ciudad sin ley · Calanda 3D</title>
 <meta name="description" content="Buñuel City: videojuego web 3D original de mundo abierto ambientado en una recreación estilizada de Calanda, Teruel, la ciudad de Luis Buñuel. Tambores, cine, melocotón tardío, Los Arcos y el embalse.">
-<link rel="stylesheet" href="style.css?v=2026-12-16g">
+<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16h">
+<link rel="stylesheet" href="style.css?v=2026-12-16h">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -70,8 +71,7 @@
   <div id="start-screen">
     <div class="panel start-panel">
       <div class="kicker">CALANDA · BAJO ARAGÓN · TERUEL</div>
-      <h1>BUÑUEL<br><span>CITY</span></h1>
-      <p class="subtitle">La ciudad sin ley</p>
+      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16h" alt="Buñuel City: La ciudad sin ley"></h1>
       <p class="tagline">Tambores, cine y melocotones en el pueblo de Luis Buñuel. A pie o en coche, tú mandas.</p>
       <button id="btn-play">▶ &nbsp;Jugar en 3D</button>
       <button id="btn-continue" class="secondary hidden">Continuar partida guardada</button>
@@ -81,6 +81,7 @@
   </div>
   <div id="pause-screen" class="hidden">
     <div class="panel pause-panel">
+      <img class="pause-logo" src="logo.svg?v=2026-12-16h" alt="Buñuel City: La ciudad sin ley">
       <h2>⏸ Pausa</h2>
       <p class="pause-sub">Buñuel City · el tambor descansa un momento</p>
       <div id="pause-menu">
@@ -187,6 +188,6 @@
   </div>
   <div id="fade"></div>
 </div>
-<script type="module" src="game.js?v=2026-12-16g"></script>
+<script type="module" src="game.js?v=2026-12-16h"></script>
 </body>
 </html>

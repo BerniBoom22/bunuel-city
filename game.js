@@ -2948,7 +2948,9 @@ const DRUM_SPOT = { x: 8, z: 16 };
   addCollider(DRUM_SPOT.x, DRUM_SPOT.z, 1.1, 1.1);
 }
 const PHOTO_SPOTS = [
-  { id: 'plaza', name: 'Plaza de España e iglesia sin torre', x: 0, z: 30 },
+  // Apartado en la esquina suroeste de la plaza: lejos del punto de aparición
+  // (0, 26), para que el cartel no tape al personaje al empezar la partida.
+  { id: 'plaza', name: 'Plaza de España e iglesia sin torre', x: -42, z: 31, discreet: true, signRot: Math.PI * 0.75 },
   { id: 'arcos', name: 'Acueducto de Los Arcos', x: 196, z: 218 },
   { id: 'embalse', name: 'Embalse al atardecer', x: 172, z: 432 },
   { id: 'calvario', name: 'Calanda desde el Monte Calvario', x: -216, z: -108 },
@@ -2959,10 +2961,13 @@ const PHOTO_SPOTS = [
 ];
 for (const ph of PHOTO_SPOTS) {
   const g = new THREE.Group();
-  g.add(cyl(0.07, 0.07, 2.4, MAT.metal, 0, 1.2, 0, 8));
-  const s = sign('📸 FOTO', 2.6, 0.95, { bg: '#1c2438', fg: '#ffd166', border: '#ffd166', font: 'bold 62px Arial,sans-serif' });
-  s.position.y = 2.7; g.add(s);
+  const poleH = ph.discreet ? 1.7 : 2.4;
+  g.add(cyl(0.07, 0.07, poleH, MAT.metal, 0, poleH / 2, 0, 8));
+  const s = sign('📸 FOTO', ph.discreet ? 1.7 : 2.6, ph.discreet ? 0.62 : 0.95,
+    { bg: '#1c2438', fg: '#ffd166', border: '#ffd166', font: 'bold 62px Arial,sans-serif' });
+  s.position.y = ph.discreet ? 1.95 : 2.7; g.add(s);
   g.position.set(ph.x, groundHeight(ph.x, ph.z), ph.z);
+  g.rotation.y = ph.signRot || 0;
   scene.add(g);
 }
 const PETANCA = { x: -140, z: 44 };

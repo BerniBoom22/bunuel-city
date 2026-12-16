@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.svg" alt="Buñuel City: La ciudad sin ley" width="520"></p>
+
 # Buñuel City: La ciudad sin ley 🎬🥁🍑🫒
 
 Videojuego web **3D original** de mundo abierto (sandbox urbano en tercera
