@@ -35,9 +35,9 @@ const state = {
   job: null, jobCd: 0, calibCd: 0, // turno repetible en La Calandina y minijuego de calibrado
   missionBoxOpen: false, lastDialog: null, dialogForce: false, // objetivo/diálogo ocultos por defecto; 📜/J los despliega
   eyes: new Set(), photos: new Set(), playTime: 0, // coleccionables y progreso
-  radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0,
+  radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0, museumVisits: 0, cinemaSeen: false,
 };
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time, mohamed: state.mohamedDone, eyes: [...state.eyes], photos: [...state.photos], playTime: Math.round(state.playTime), fishCaught: state.fishCaught, drumPlays: state.drumPlays, petancaWins: state.petancaWins, racesDone: state.racesDone })); } catch (e) {} }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time, mohamed: state.mohamedDone, eyes: [...state.eyes], photos: [...state.photos], playTime: Math.round(state.playTime), fishCaught: state.fishCaught, drumPlays: state.drumPlays, petancaWins: state.petancaWins, racesDone: state.racesDone, museumVisits: state.museumVisits, cinemaSeen: state.cinemaSeen })); } catch (e) {} }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
 
 const canvas = $('game');
@@ -369,7 +369,7 @@ function prismRoof(w, h, d, material) {
 // ============================================================ CARTOGRAFÍA ===
 // Recreación estilizada pero reconocible de Calanda: norte arriba (-Z),
 // Plaza de España en el origen. Distancias comprimidas para jugar el término.
-const WORLD = { minX: -560, maxX: 905, minZ: -460, maxZ: 560 };
+const WORLD = { minX: -560, maxX: 905, minZ: -765, maxZ: 560 };
 const colliders = [];
 function addCollider(x, z, hw, hd, rot = 0) { colliders.push({ x, z, hw, hd, rot, cos: Math.cos(-rot), sin: Math.sin(-rot) }); }
 
@@ -378,7 +378,18 @@ const ROADS = [
   [-120, 78, 60, 74, 11, 'road', 'N-420'], [60, 74, 240, 86, 11, 'road', 'N-420'],
   [240, 86, 420, 110, 11, 'road', 'N-420'], [420, 110, 560, 130, 11, 'road', 'N-420'],
   [-60, 74, -86, -140, 10, 'road', 'A-1407'], [-86, -140, -120, -330, 10, 'road', 'A-1407'],
-  [-120, -330, -150, -460, 10, 'road', 'A-1407'],
+  [-120, -330, -150, -460, 10, 'road', 'A-1407 · a Andorra'],
+  // Andorra (Teruel), tercer pueblo al noroeste: la A-1407 sigue hasta su plaza
+  [-150, -460, -225, -545, 10, 'road', 'A-1407 · a Andorra'],
+  [-225, -545, -298, -600, 10, 'road', 'A-1407 · a Andorra'],
+  [-298, -600, -330, -618, 9, 'road', 'Entrada a Andorra'],
+  [-402, -620, -258, -620, 8, 'street', 'Plaza de Andorra'],
+  [-330, -692, -330, -556, 8, 'street', 'Calle Mayor de Andorra'],
+  [-398, -574, -262, -574, 7, 'street', 'Calle del Museo Minero'],
+  [-398, -664, -262, -664, 7, 'street', 'Calle de la Natividad'],
+  [-262, -620, -246, -672, 6, 'track', 'Camino de San Macario'],
+  [-402, -620, -396, -655, 7, 'track', 'Camino de la central térmica'],
+  [44, 58, 150, 58, 7, 'street', 'Calle Virgen del Campo'],
   [240, 86, 330, 210, 10, 'road', 'A-226'], [330, 210, 430, 360, 10, 'road', 'A-226'],
   [430, 360, 500, 520, 10, 'road', 'A-226'],
   [60, 74, 96, 220, 8, 'road', 'Camino del embalse'], [96, 220, 70, 380, 8, 'road', 'Camino del embalse'],
@@ -422,6 +433,10 @@ const roadNameAt = (x, z) => {
   return best;
 };
 const ZONES = [
+  [96, 50, 46, 'Calle Virgen del Campo'],
+  [-330, -620, 96, 'Andorra · pueblo minero ⛏️'],
+  [-440, -668, 72, 'Central Térmica de Andorra'],
+  [-246, -678, 52, 'Ermita de San Macario'],
   [800, -10, 92, 'Alcañiz · capital de los kebabs 🥙'],
   [255, 365, 98, 'La Calandina · complejo agroindustrial'],
   [0, 6, 52, 'Plaza de España'], [-120, -4, 70, 'Calle Mayor'], [70, -2, 60, 'Calle Mayor'],
@@ -432,7 +447,7 @@ const ZONES = [
   [380, 20, 110, 'Huerta del Guadalope'], [-260, 220, 140, 'Olivares'],
   [210, 240, 90, 'Los Arcos'], [285, 78, 55, 'Puente Nuevo'],
   [40, 430, 150, 'Embalse de Calanda'], [-390, -285, 150, 'Desierto de Calanda'],
-  [-120, -300, 90, 'A-1407 · a Andorra'], [400, 320, 110, 'A-226 · a Mas de las Matas'],
+  [-150, -430, 100, 'A-1407 · a Andorra'], [-240, -560, 80, 'A-1407 · a Andorra'], [400, 320, 110, 'A-226 · a Mas de las Matas'],
   [-380, 105, 110, 'N-211'], [420, 115, 110, 'N-420 · a Alcañiz'],
   [150, 130, 70, 'Cooperativa del melocotón'], [-150, 168, 70, 'Almazara · aceite del Bajo Aragón'], [-60, 130, 80, 'Salida de Andorra'],
 ];
@@ -458,6 +473,12 @@ const POIS = [
   { x: -150, z: 168, r: 44, name: 'Almazara · Aceite del Bajo Aragón', desc: 'El aceite de oliva virgen extra del Bajo Aragón tiene denominación de origen: empeltre y arbequina de los olivares que rodean Calanda, molidos en la almazara.' },
   { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
   { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas y la línea de calibrado donde el melocotón tardío de Calanda se clasifica por calibre antes de salir en camión a media Europa.' },
+  { x: 96, z: 48, r: 34, name: 'Casa de Bernat 🏠', desc: 'Tu casa en la calle Virgen del Campo de Calanda: entra, duerme para guardar partida y deja el coche en el garaje, que queda guardado entre sesiones.' },
+  { x: -330, z: -620, r: 88, name: 'Andorra (Teruel) ⛏️', desc: 'Pueblo minero del Bajo Aragón, de la Ruta del Tambor y el Bombo: iglesia de la Natividad, Museo Minero MWINAS y la memoria del carbón. Y no, no es el país de los Pirineos.' },
+  { x: -330, z: -666, r: 40, name: 'Iglesia de la Natividad', desc: 'Iglesia parroquial de Andorra, dedicada a la Natividad de Nuestra Señora, presidiendo la plaza con su torre.' },
+  { x: -272, z: -574, r: 42, name: 'Museo Minero MWINAS', desc: 'El museo que guarda la memoria minera de Andorra: vagonetas, castillete y la historia de generaciones de mineros del carbón. Pulsa Acción en la puerta para la visita guiada.' },
+  { x: -440, z: -668, r: 85, name: 'Central Térmica de Andorra', desc: 'Nave de turbinas visitable, torres de refrigeración, parque de carbón con cintas y la chimenea icónica de Endesa. Demolida en la realidad en 2022; aquí sigue en pie, como en la memoria de Andorra.' },
+  { x: -246, z: -678, r: 46, name: 'Ermita de San Macario', desc: 'Ermita en alto sobre Andorra, mirador del pueblo, la chimenea y los olivares.' },
   { x: 800, z: -10, r: 78, name: 'Alcañiz 🥙', desc: 'Pueblo vecino, pequeño en esta recreación pero con lo importante: colegiata, castillo calatravo en alto y nada menos que 3 kebabs alrededor de la plaza. Entra y mira el rollo de carne girando.' },
 ];
 // La Calandina: mega complejo agroindustrial al sureste, junto a la A-226
@@ -468,6 +489,12 @@ const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424
 const inCalandina = (x, z, m = 0) => x > CALANDINA.minX - m && x < CALANDINA.maxX + m && z > CALANDINA.minZ - m && z < CALANDINA.maxZ + m;
 // Alcañiz: pueblo vecino pequeño al noreste, famoso aquí por sus 3 kebabs
 const ALCANIZ = { cx: 800, cz: -10, plaza: { x: 800, z: -6 } };
+// Andorra (Teruel): tercer pueblo, minero, al noroeste por la A-1407
+const ANDORRA = { cx: -330, cz: -620, plaza: { x: -330, z: -614 },
+  minX: -420, maxX: -238, minZ: -700, maxZ: -540,
+  museum: { x: -272, z: -574, door: { x: -272, z: -560 } },
+  chimney: { x: -452, z: -700 }, ermita: { x: -246, z: -678 } };
+const ANDORRA_SPOTS = [[-330, -608], [-352, -620], [-308, -620], [-330, -592], [-300, -574], [-360, -574], [-330, -646]];
 const kebabs = []; // locales visitables con rollo de carne girando (se rellenan al construir)
 function groundHeight(x, z) {
   let h = 0;
@@ -477,6 +504,20 @@ function groundHeight(x, z) {
   hill(-420, 330, 190, 26); hill(430, 430, 210, 30); hill(-90, 520, 240, 22);
   hill(500, -260, 200, 20); hill(-500, -80, 180, 16);
   if (x > 238 && x < 332 && Math.abs(z - (86 - (x - 240) * 0.174)) < 7) h = Math.max(h, 3.2);
+  // Andorra: casco nivelado para que plaza y calles queden planas
+  if (x > ANDORRA.minX - 42 && x < ANDORRA.maxX + 42 && z > ANDORRA.minZ - 42 && z < ANDORRA.maxZ + 42) {
+    const dx = Math.max(ANDORRA.minX - x, 0, x - ANDORRA.maxX);
+    const dz = Math.max(ANDORRA.minZ - z, 0, z - ANDORRA.maxZ);
+    const d = Math.hypot(dx, dz), t = clamp(d / 42, 0, 1);
+    h *= t * t * (3 - 2 * t);
+  }
+  hill(ANDORRA.ermita.x, ANDORRA.ermita.z, 46, 9); // cerro de San Macario, sobre el casco
+  // Explanada de la central térmica de Andorra, nivelada
+  if (x > -492 && x < -392 && z > -728 && z < -628) {
+    const dx = Math.max(-484 - x, 0, x + 398), dz = Math.max(-720 - z, 0, z + 636);
+    const d = Math.hypot(dx, dz), t = clamp(d / 26, 0, 1);
+    h *= t * t * (3 - 2 * t);
+  }
   // Explanada industrial de La Calandina: terreno nivelado con transición suave
   if (inCalandina(x, z, 46)) {
     const dx = Math.max(CALANDINA.minX - x, 0, x - CALANDINA.maxX);
@@ -502,13 +543,13 @@ function buildInstanced(kind, geo, material, cast = false) {
   scene.add(im);
 }
 {
-  const geo = new THREE.PlaneGeometry(1950, 1400, 110, 84);
+  const geo = new THREE.PlaneGeometry(1950, 1780, 110, 104);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position, colors = [];
   const cDry = new THREE.Color(0xb59a68), cGreen = new THREE.Color(0x7d9a52),
         cHuerta = new THREE.Color(0x5f8f42), cRock = new THREE.Color(0x9a8468), tmp = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i) + 40;
+    const x = pos.getX(i), z = pos.getZ(i) - 70;
     pos.setZ(i, z);
     const h = groundHeight(x, z);
     pos.setY(i, h - 0.08);
@@ -516,6 +557,8 @@ function buildInstanced(kind, geo, material, cast = false) {
     if (x > 190 && x < 620 && z > -40 && z < 320) tmp.lerp(cHuerta, 0.75);
     if (x < -160 && z > 90) tmp.lerp(cGreen, 0.45);
     if (x < -240 && z < -140) tmp.lerp(cGreen, 0.6);
+    if (x > -520 && x < -180 && z < -500) tmp.lerp(new THREE.Color(0x8a7a5e), 0.55); // tierra minera de Andorra
+    if (x > -470 && x < -190 && z > -730 && z < -510) tmp.lerp(cGreen, 0.28); // olivares andorranos
     if (h > 9) tmp.lerp(cRock, clamp((h - 9) / 18, 0, 0.85));
     const n = 0.94 + srand() * 0.12;
     colors.push(tmp.r * n, tmp.g * n, tmp.b * n);
@@ -703,6 +746,57 @@ for (let i = 0; i < 46; i++) {
   building(x, z, srange(8, 14), srange(8, 12), srange(6, 12), pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]) + srange(-0.05, 0.05));
 }
 
+
+// --- Interiores visitables --------------------------------------------------
+// Casco hueco con puerta abierta: paredes con colisión y hueco de puerta,
+// suelo y tejado que se oculta al entrar (casa de muñecas, como los kebabs).
+const interiors = [];
+function interiorShell(name, cx, cz, rot, W, D, H, wallMaterial, opts = {}) {
+  const g = new THREE.Group();
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const doorW = opts.doorW || 3.2, doorX = opts.doorX || 0, T = 0.45;
+  const toWorld = (lx, lz) => [cx + lx * cos + lz * sin, cz - lx * sin + lz * cos];
+  function wall(lx, lz, w, d, h, material = wallMaterial, y = null, collide = true) {
+    const m = box(w, h, d, material, lx, y === null ? h / 2 : y, lz);
+    g.add(m);
+    if (collide) { const [wx, wz] = toWorld(lx, lz); addCollider(wx, wz, w / 2, d / 2, rot); }
+    return m;
+  }
+  g.add(box(W, 0.18, D, opts.floorMat || mat(opts.floor || 0xcbb894), 0, 0.09, 0, false)); // suelo
+  wall(0, -D / 2, W, T, H);                       // fondo
+  wall(-W / 2, 0, T, D, H); wall(W / 2, 0, T, D, H); // laterales
+  const leftW = (doorX - doorW / 2) + W / 2, rightW = W / 2 - (doorX + doorW / 2);
+  if (leftW > 0.2) wall(-W / 2 + leftW / 2, D / 2, leftW, T, H);
+  if (rightW > 0.2) wall(W / 2 - rightW / 2, D / 2, rightW, T, H);
+  wall(doorX, D / 2, doorW, T, H - 3.4, wallMaterial, 3.4 + (H - 3.4) / 2, false); // dintel
+  const openDoor = box(doorW * 0.48, 3.3, 0.12, mat(0x5a3a22), doorX - doorW / 2 + 0.35, 1.65, D / 2 - 0.8, false);
+  openDoor.rotation.y = 0.95; g.add(openDoor); // puerta abierta de par en par
+  g.add(box(W + 0.3, 0.5, D + 0.3, MAT.stoneDark, 0, 0.25, 0, false)); // zócalo
+  const roofGroup = new THREE.Group();
+  if (opts.flat) roofGroup.add(box(W + 0.8, 0.45, D + 0.8, MAT.roofDark, 0, H + 0.22, 0));
+  else {
+    const r = prismRoof(W + 0.8, opts.roofH || clamp(Math.min(W, D) * 0.34, 1.6, 4.2), D + 0.8, opts.roofMat || MAT.roof);
+    if (W < D) r.rotation.y = Math.PI / 2;
+    r.position.y = H; roofGroup.add(r);
+  }
+  g.add(roofGroup);
+  if (opts.sign) {
+    const sg = sign(opts.sign, Math.min(W * 0.92, 26), 2.6, opts.signOpts || {});
+    sg.position.set(0, H - 1.7, D / 2 + 0.35); g.add(sg);
+  }
+  g.position.set(cx, opts.baseY || 0, cz); g.rotation.y = rot;
+  scene.add(g);
+  const interior = { name, cx, cz, rot, W, D, H, group: g, roofGroup, wasInside: false,
+    toLocal: (x, z) => { const dx = x - cx, dz = z - cz;
+      return [dx * cos - dz * sin, dx * sin + dz * cos]; },
+    doorWorld: () => toWorld(doorX, D / 2) };
+  interior.inside = (x, z, m = 0) => { const [lx, lz] = interior.toLocal(x, z);
+    return Math.abs(lx) < W / 2 + m && Math.abs(lz) < D / 2 + m; };
+  interiors.push(interior);
+  return interior;
+}
+const interiorAt = (x, z, m = 0) => interiors.find(i => i.inside(x, z, m)) || null;
+
 // --- Monumentos y edificios singulares ------------------------------------
 // Ayuntamiento renacentista con lonja de arcos
 {
@@ -732,15 +826,19 @@ for (let i = 0; i < 46; i++) {
 }
 // Iglesia de Nuestra Señora de la Esperanza: SIN torre, con espadaña
 {
-  const g = new THREE.Group();
-  g.add(box(17, 14, 30, mat(0xe2d2b2), 0, 7, 0));
-  const r = prismRoof(18, 5, 31, MAT.roofDark); r.rotation.y = Math.PI / 2; r.position.y = 14; g.add(r);
-  g.add(box(13, 16.5, 2.2, mat(0xd8c49c), 0, 8.25, 15.4));
+  const iglesia = interiorShell('iglesia', 34, -42, 0, 17, 30, 14, mat(0xe2d2b2),
+    { doorW: 4.4, roofH: 5, roofMat: MAT.roofDark, floorMat: groundMat(MAT.plazaPaving, 6, 10) });
+  const g = iglesia.group;
+  // Fachada barroca sobre el frente, con hueco de puerta libre
+  g.add(box(4.3, 16.5, 2.2, mat(0xd8c49c), -4.35, 8.25, 15.4));
+  g.add(box(4.3, 16.5, 2.2, mat(0xd8c49c), 4.35, 8.25, 15.4));
+  g.add(box(4.4, 10.1, 2.2, mat(0xd8c49c), 0, 11.45, 15.4));
+  addCollider(34 - 4.35, -42 + 15.4, 2.15, 1.1); addCollider(34 + 4.35, -42 + 15.4, 2.15, 1.1);
   const rose = new THREE.Mesh(new THREE.CircleGeometry(2.5, 24), mat(0x35507a));
   rose.position.set(0, 11.5, 16.56); g.add(rose);
   const roseRing = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.28, 8, 24), MAT.stone);
   roseRing.position.copy(rose.position); g.add(roseRing);
-  g.add(box(4.4, 6.4, 0.5, mat(0x4a2f1c), 0, 3.2, 16.5, false));
+  // (puerta abierta: se entra caminando a la nave)
   const archTop = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18, 1, false, 0, Math.PI), mat(0x4a2f1c));
   archTop.rotation.set(Math.PI / 2, 0, Math.PI / 2); archTop.position.set(0, 6.4, 16.5); g.add(archTop);
   g.add(box(9, 7.5, 1.6, mat(0xd8c49c), 0, 19.6, 15.2));
@@ -755,11 +853,21 @@ for (let i = 0; i < 46; i++) {
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) g.add(box(1.6, 10, 2.6, mat(0xd0ba92), s * 9, 5, -11 + i * 7.4));
   const s = sign(['NTRA. SRA. DE', 'LA ESPERANZA'], 9, 2.4, { font: 'bold 58px Georgia,serif' });
   s.position.set(0, 8.6, 16.62); g.add(s);
-  g.position.set(34, 0, -42); scene.add(g); addCollider(34, -42, 9.5, 16.5);
+  const entra = sign('⛪ ENTRA · puerta abierta', 7.5, 1.3,
+    { bg: '#3a2c1e', fg: '#ffd166', border: '#ffd166', font: 'bold 54px Arial,sans-serif' });
+  entra.position.set(0, 4.6, 16.62); g.add(entra);
 }
 // Casa Buñuel y Centro Buñuel Calanda
 building(-40, -24, 15, 12, 11, 0, { color: 0xe9d9bc, sign: 'CASA BUÑUEL', signOpts: { font: 'bold 76px Georgia,serif' } });
-building(-84, -24, 19, 13, 12.5, 0, { color: 0xdcc39e, sign: ['CENTRO BUÑUEL', 'CALANDA · CBC'], signOpts: { bg: '#1c2438', fg: '#f5efe0', border: '#e9c46a', font: 'bold 62px Georgia,serif' }, awning: 0x1c2438 });
+{
+  const cbc = interiorShell('cbc', -84, -24, 0, 19, 13, 9, facadeMat(0xdcc39e),
+    { doorW: 3.6, roofH: 3.2, floorMat: mat(0x4a2c3a) });
+  const s = sign(['CENTRO BUÑUEL', 'CALANDA · CBC · 🎬 CINE'], 13, 2.6,
+    { bg: '#1c2438', fg: '#f5efe0', border: '#e9c46a', font: 'bold 60px Georgia,serif' });
+  s.position.set(0, 7.6, 6.72); cbc.group.add(s);
+  const aw = box(15, 0.12, 2.2, awningMat(0x1c2438), 0, 3.9, 7.4); aw.rotation.x = 0.32; cbc.group.add(aw);
+  for (const wx of [-6.5, 6.5]) cbc.group.add(box(3.4, 2.6, 0.16, MAT.window, wx, 2.1, 6.56, false));
+}
 {
   const eye = new THREE.Mesh(new THREE.SphereGeometry(1.7, 20, 14), mat(0xf8f4ea, 0.35));
   eye.scale.set(1.35, 0.8, 0.55); eye.position.set(-84, 14.6, -16.6); eye.castShadow = true; scene.add(eye);
@@ -895,7 +1003,14 @@ building(150, 126, 30, 18, 9, -0.15, { color: 0xd8e2d0, flat: true, sign: ['COOP
 building(-70, 104, 22, 15, 7, 0, { color: 0xe8e2d4, flat: true, sign: 'TALLER · GASOLINERA', signOpts: { bg: '#8c2f26', fg: '#fff', border: '#fff', font: 'bold 60px Georgia,serif' } });
 for (let i = 0; i < 3; i++) { scene.add(box(1.1, 1.7, 0.8, mat(0xc0392b), -80 + i * 6, 0.85, 116)); addCollider(-80 + i * 6, 116, 0.8, 0.6); }
 building(18, 34, 14, 11, 8, Math.PI, { color: 0xf0e0c0, awning: 0x2a7f62, sign: 'TIENDA DEL PUEBLO', signOpts: { font: 'bold 60px Georgia,serif' } });
-building(-24, 36, 14, 11, 9, Math.PI, { color: 0xe9d9bc, awning: 0xb23a48, sign: 'BAR · CAFÉ', signOpts: { font: 'bold 66px Georgia,serif' } });
+{
+  const bar = interiorShell('bar', -24, 36, Math.PI, 14, 11, 7.5, facadeMat(0xe9d9bc),
+    { doorW: 3.4, roofH: 2.8, floorMat: mat(0xd8c8a8) });
+  const s = sign('BAR · CAFÉ · ENTRA ☕', 10.5, 1.7, { font: 'bold 62px Georgia,serif' });
+  s.position.set(0, 6.2, 5.72); bar.group.add(s);
+  const aw = box(11, 0.12, 2.1, awningMat(0xb23a48), 0, 3.85, 6.3); aw.rotation.x = 0.32; bar.group.add(aw);
+  for (const wx of [-4.6, 4.6]) bar.group.add(box(3, 2.3, 0.16, MAT.window, wx, 2, 5.56, false));
+}
 building(96, -34, 16, 12, 8, 0, { color: 0xe6dcc8, sign: 'FARMACIA', signOpts: { bg: '#1e7a46', fg: '#fff', border: '#fff', font: 'bold 72px Georgia,serif' } });
 building(-150, -52, 18, 13, 9, 0.2, { color: 0xe9dcc0, sign: 'COLEGIO', signOpts: { font: 'bold 72px Georgia,serif' } });
 building(-392, -288, 24, 15, 10, 0.4, { color: 0xe8dcc0, sign: ['CONVENTO DEL', 'DESIERTO DE CALANDA'], signOpts: { font: 'bold 56px Georgia,serif' } });
@@ -921,6 +1036,8 @@ streetSign(-50, -12, Math.PI / 2, 'CALLE MAYOR'); streetSign(50, -12, Math.PI / 
 streetSign(34, 24, 0, 'CALLE ZARAGOZA'); streetSign(-110, 16, 0, 'CALLE SAN ROQUE');
 streetSign(-46, -30, 0, 'CALLE DE LA IGLESIA'); streetSign(112, 8, 0, 'CALLE DEL PILAR');
 streetSign(-154, -64, Math.PI / 2, 'CALLE DEL CALVARIO'); streetSign(-196, -12, 0, 'CALLE DE LA HOYA');
+streetSign(48, 52, Math.PI / 2, 'CALLE VIRGEN DEL CAMPO');
+streetRow(44, 58, 74, 58, -1); streetRow(128, 58, 152, 58, -1); // casas de la calle (hueco para la de Bernat y su garaje)
 
 // --- Alcañiz: pueblo vecino pequeño… con 3 kebabs ---------------------------
 // Al noreste por la N-420. Miniatura con gracia: plaza, colegiata de Santa
@@ -1165,6 +1282,320 @@ function tree(x, z, kind, s = 1) {
   else if (kind === 'peach') { pushInst('peach', x, y + 2.6 * s, z, srand() * 3, s, s * 0.85, s); peachTrees.push({ x, z }); }
   else pushInst('canopy', x, y + 3.4 * s, z, srand() * 3, s, s, s);
 }
+// --- Andorra (Teruel): pueblo minero al noroeste ----------------------------
+// Tercer pueblo, donde vive Bernat: plaza con iglesia de la Natividad,
+// Museo Minero MWINAS con vagoneta y castillete, la chimenea de la térmica
+// en el horizonte (demolida en la realidad, aquí sigue como guiño) y la
+// ermita de San Macario en alto. También es de tambores: Ruta del Tambor.
+let mineCart = null, mineWheel = null, mineCartT = 0;
+const thermalSteam = [], beltCoal = [];
+{
+  const { cx, cz } = ANDORRA;
+  scene.add(box(196, 0.14, 176, mat(0xc4b294), cx, 0.02, cz, false)); // explanada del pueblo
+  scene.add(box(88, 0.2, 58, groundMat(MAT.plazaPaving, 15, 10), cx, 0.08, cz, false)); // plaza
+  // Fuente central con bancos, farolas y árboles
+  scene.add(cyl(4.2, 4.7, 0.8, MAT.stone, cx, 0.45, cz + 6, 22));
+  const fw = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 3.7, 0.3, 22), MAT.water);
+  fw.position.set(cx, 0.82, cz + 6); scene.add(fw);
+  scene.add(cyl(0.32, 0.5, 2.1, MAT.stone, cx, 1.55, cz + 6, 12));
+  addCollider(cx, cz + 6, 4.8, 4.8);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2;
+    pushInst('bench', cx + Math.cos(a) * 8, 0.45, cz + 6 + Math.sin(a) * 8, -a + Math.PI / 2); }
+  for (const [x, z] of [[cx - 36, cz - 22], [cx + 36, cz - 22], [cx - 36, cz + 18], [cx + 36, cz + 18],
+      [cx - 18, cz + 24], [cx + 18, cz + 24], [cx - 52, cz - 46], [cx + 52, cz - 46]]) {
+    pushInst('lampPole', x, 2.6, z); pushInst('lampHead', x, 5.3, z); pushInst('lampGlow', x, 5.3, z);
+    pushInst('trunk', x + 3.4, 1.25, z + 2.6, 0, 1.1, 1.1, 1.1);
+    pushInst('canopy', x + 3.4, 3.9, z + 2.6, 0, 1.1, 1.1, 1.1);
+  }
+  // Iglesia de la Natividad de Nuestra Señora, al norte de la plaza, con torre
+  {
+    const g = new THREE.Group();
+    g.add(box(19, 14, 23, mat(0xe4d4b4), 0, 7, 0));
+    const r = prismRoof(20, 4.4, 24, MAT.roofDark); r.rotation.y = Math.PI / 2; r.position.y = 14; g.add(r);
+    g.add(box(14.5, 16.5, 2.2, mat(0xdcc7a2), 0, 8.25, 11.9));
+    const rose = new THREE.Mesh(new THREE.CircleGeometry(2.5, 24), mat(0x35507a));
+    rose.position.set(0, 11.8, 13.06); g.add(rose);
+    const roseRing = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.28, 8, 24), MAT.stone);
+    roseRing.position.copy(rose.position); g.add(roseRing);
+    g.add(box(4.4, 6.4, 0.5, mat(0x4a2f1c), 0, 3.2, 13.05, false));
+    const archTop = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18, 1, false, 0, Math.PI), mat(0x4a2f1c));
+    archTop.rotation.set(Math.PI / 2, 0, Math.PI / 2); archTop.position.set(0, 6.4, 13.05); g.add(archTop);
+    for (const sx of [-5.4, 5.4]) g.add(box(1.6, 8.5, 0.4, MAT.window, sx, 7.6, 13.05, false));
+    const s = sign(['IGLESIA DE LA', 'NATIVIDAD'], 10.5, 2.5, { font: 'bold 60px Georgia,serif' });
+    s.position.set(0, 9.2, 13.12); g.add(s);
+    // Torre campanario al este, con campanas y chapitel
+    g.add(box(6.2, 27, 6.2, mat(0xdcc7a2), 13.4, 13.5, 7));
+    g.add(box(7, 3.2, 7, mat(0xcbb28a), 13.4, 28.4, 7));
+    for (const [ox, oz] of [[0, 3.55], [0, -3.55], [3.55, 0], [-3.55, 0]]) {
+      g.add(box(2.1, 2.5, 0.4, mat(0x3a2c1e), 13.4 + ox, 28.4, 7 + oz, false));
+      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.4, 12), mat(0x8a6a34, 0.45));
+      bell.position.set(13.4 + ox * 1.02, 28.2, 7 + oz * 1.02); bell.castShadow = true; g.add(bell);
+    }
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(4.7, 6, 4), MAT.roofDark);
+    spire.position.set(13.4, 33.2, 7); spire.rotation.y = Math.PI / 4; spire.castShadow = true; g.add(spire);
+    g.add(cyl(0.06, 0.06, 2.4, MAT.metal, 13.4, 37.2, 7));
+    g.add(box(1.3, 0.13, 0.13, MAT.metal, 13.4, 37.7, 7, false));
+    for (let i = 0; i < 4; i++) for (const sd of [-1, 1]) g.add(box(1.5, 9.5, 2.4, mat(0xd0ba92), sd * 10, 4.75, -9 + i * 6.4));
+    g.position.set(cx, 0, cz - 66); scene.add(g);
+    addCollider(cx, cz - 66, 10.5, 12.5); addCollider(cx + 13.4, cz - 59, 3.6, 3.6);
+  }
+  // Ayuntamiento y bar con terraza flanqueando la plaza
+  building(cx - 50, cz, 17, 12, 11, Math.PI / 2,
+    { color: 0xe6d6b4, sign: ['AYUNTAMIENTO', 'DE ANDORRA'], signOpts: { font: 'bold 58px Georgia,serif' } });
+  building(cx + 50, cz - 2, 16, 12, 9.5, -Math.PI / 2,
+    { color: 0xe9d9bc, awning: 0x2a7f62, sign: 'BAR EL MINERO ⛏️', signOpts: { bg: '#274156', fg: '#fff', border: '#ffd166', font: 'bold 60px Georgia,serif' } });
+  building(cx - 50, cz + 46, 15, 11, 8.5, Math.PI / 2,
+    { color: 0xf0e0c0, awning: 0xb23a48, sign: 'TIENDA DE ANDORRA', signOpts: { font: 'bold 56px Georgia,serif' } });
+  // Museo Minero MWINAS al sureste, con castillete y vagoneta en raíles
+  {
+    const mx = ANDORRA.museum.x, mz = -548;
+    building(mx, mz, 30, 19, 10.5, Math.PI,
+      { color: 0xd8c8a8, flat: true, sign: ['MUSEO MINERO', 'MWINAS ⛏️'],
+        signOpts: { bg: '#2b2f36', fg: '#ffd166', border: '#ffd166', font: 'bold 66px Georgia,serif' } });
+    // Castillete de mina: estructura metálica con rueda de extracción
+    const cast = new THREE.Group();
+    const steel = mat(0x4a4238, 0.55);
+    for (const [lx, lz] of [[-3.4, -3.4], [3.4, -3.4], [-3.4, 3.4], [3.4, 3.4]]) {
+      const leg = box(0.55, 21, 0.55, steel, lx * 0.72, 10.5, lz * 0.72);
+      leg.rotation.z = lx > 0 ? 0.1 : -0.1; leg.rotation.x = lz > 0 ? -0.1 : 0.1;
+      cast.add(leg);
+    }
+    for (const y of [5, 10, 15, 19.6]) {
+      cast.add(box(7.6 - y * 0.12, 0.4, 0.4, steel, 0, y, -3.1 + y * 0.045));
+      cast.add(box(7.6 - y * 0.12, 0.4, 0.4, steel, 0, y, 3.1 - y * 0.045));
+      cast.add(box(0.4, 0.4, 7.6 - y * 0.12, steel, -3.1 + y * 0.045, y, 0));
+      cast.add(box(0.4, 0.4, 7.6 - y * 0.12, steel, 3.1 - y * 0.045, y, 0));
+    }
+    mineWheel = new THREE.Group();
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.24, 10, 28), mat(0x8c2f26, 0.5));
+    rim.castShadow = true; mineWheel.add(rim);
+    for (let i = 0; i < 6; i++) {
+      const spoke = box(0.24, 5.2, 0.24, steel, 0, 0, 0, false);
+      spoke.rotation.z = i * Math.PI / 3; mineWheel.add(spoke);
+    }
+    mineWheel.add(cyl(0.5, 0.5, 0.8, steel, 0, 0, 0, 12));
+    mineWheel.position.set(0, 20.6, 0); mineWheel.rotation.y = Math.PI / 2;
+    cast.add(mineWheel);
+    cast.add(box(4.6, 0.4, 4.6, MAT.roofDark, 0, 23.9, 0));
+    cast.position.set(mx + 24, 0, mz + 2); scene.add(cast);
+    addCollider(mx + 24, mz + 2, 4.2, 4.2);
+    // Raíles con traviesas frente al museo y vagoneta cargada de carbón
+    for (const dz of [-0.75, 0.75]) scene.add(box(46, 0.14, 0.16, MAT.metal, mx, 0.22, -562 + dz, false));
+    for (let i = 0; i < 24; i++) scene.add(box(0.5, 0.1, 2.3, mat(0x5a4632), mx - 22 + i * 1.95, 0.13, -562, false));
+    mineCart = new THREE.Group();
+    mineCart.add(roundedBox(2.5, 1.25, 1.7, mat(0x6e3b22, 0.6), 0, 1.0, 0, 0.14));
+    mineCart.add(box(2.7, 0.18, 1.9, mat(0x4a2c18), 0, 1.68, 0, false));
+    for (let i = 0; i < 7; i++)
+      mineCart.add(blob(rand(0.3, 0.48), mat(0x1c1e22, 0.45), rand(-0.9, 0.9), 1.82, rand(-0.5, 0.5)));
+    for (const [wx, wz] of [[-0.85, -0.75], [0.85, -0.75], [-0.85, 0.75], [0.85, 0.75]]) {
+      const wheel = cyl(0.36, 0.36, 0.16, mat(0x2b2f36, 0.4), wx, 0.36, wz, 14);
+      wheel.rotation.x = Math.PI / 2; mineCart.add(wheel);
+    }
+    mineCart.position.set(mx, 0, -562); scene.add(mineCart);
+    const ms = sign(['⛏️ VISITA GUIADA', 'pulsa Acción en la puerta'], 8.5, 2,
+      { bg: '#2b2f36', fg: '#ffd166', border: '#ffd166', font: 'bold 52px Arial,sans-serif' });
+    ms.position.set(mx - 10, 2.6, -559.5); ms.rotation.y = Math.PI; scene.add(ms);
+    scene.add(cyl(0.07, 0.07, 2.6, MAT.metal, mx - 10, 1.3, -559.5, 8));
+  }
+  // Casitas del pueblo alrededor de las calles
+  building(cx - 52, cz - 46, 15, 11, 9, Math.PI / 2);
+  building(cx + 56, cz - 44, 14, 11, 8.5, -Math.PI / 2);
+  building(cx - 38, cz + 68, 15, 11, 10, Math.PI);
+  building(cx + 6, cz + 70, 14, 11, 8, Math.PI);
+  building(cx - 66, cz + 22, 13, 10, 8, Math.PI / 2);
+  building(cx + 66, cz + 26, 13, 10, 9, -Math.PI / 2);
+  building(cx - 64, cz - 66, 14, 11, 9.5, 0);
+  building(cx + 42, cz - 68, 13, 10, 8, 0);
+  building(cx - 70, cz - 24, 12, 10, 7.5, Math.PI / 2);
+  building(cx + 70, cz - 66, 12, 10, 8, -Math.PI / 2);
+  building(cx - 24, cz + 44, 13, 10, 8.5, Math.PI,
+    { color: 0xe9dcc0, sign: 'PANADERÍA', signOpts: { bg: '#8a5a2b', fg: '#fff', border: '#f5efe0', font: 'bold 62px Georgia,serif' } });
+  // Arco de bienvenida y señales
+  for (const dz of [-7, 7]) { scene.add(box(1.3, 7.5, 1.3, mat(0xdcc7a2), cx + 24, 3.75, cz + 14 + dz)); addCollider(cx + 24, cz + 14 + dz, 0.9, 0.9); }
+  const welcome = sign(['ANDORRA ⛏️', 'de Teruel, no del país'], 17, 3.4,
+    { bg: '#2b2f36', fg: '#ffd166', border: '#ffd166', font: 'bold 84px Arial,sans-serif', w: 1024, h: 240 });
+  welcome.position.set(cx + 24, 8.6, cz + 14); welcome.rotation.y = 0.9; scene.add(welcome);
+  roadSign(-186, -498, 0.6, ['A-1407 →', 'Andorra ⛏️']);
+  roadSign(cx + 16, cz + 26, -0.9, ['← A-1407', 'Calanda']);
+  streetSign(cx - 24, cz + 18, 0, 'PLAZA DE ANDORRA');
+  streetSign(cx + 14, cz - 40, 0, 'CALLE DE LA NATIVIDAD');
+  streetSign(cx + 34, cz + 40, 0, 'CALLE DEL MUSEO MINERO');
+  // Chimenea de la térmica en el horizonte noroeste, con su cartel nostálgico
+  {
+    const { x: chx, z: chz } = ANDORRA.chimney;
+    const base = groundHeight(chx, chz);
+    const stack = cyl(4.4, 7.4, 96, new THREE.MeshStandardMaterial({ color: 0xb8a894, roughness: 0.85, map: TEX.facade }), chx, base + 48, chz, 22);
+    scene.add(stack);
+    for (let i = 0; i < 3; i++) // franjas rojas y blancas de la coronación
+      scene.add(cyl(4.55 - i * 0.22, 4.75 - i * 0.22, 5.5, mat(i % 2 ? 0xf2f0e6 : 0xc0392b, 0.7), chx, base + 84 + i * 5.5, chz, 22));
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xff4444, emissive: 0xff2222, emissiveIntensity: 2.4 }));
+    beacon.position.set(chx, base + 97.5, chz); scene.add(beacon);
+    addCollider(chx, chz, 8.2, 8.2);
+    // ── Complejo de la CENTRAL TÉRMICA DE ANDORRA, visitable a pie y en coche ──
+    const TH = { x: -440, z: -668 };
+    const thY = groundHeight(TH.x, TH.z);
+    { // explanada de hormigón del recinto
+      const pad = box(86, 0.16, 74, new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 1, map: TEX.asphalt }), TH.x, thY + 0.06, TH.z);
+      pad.receiveShadow = true; scene.add(pad);
+    }
+    // Nave de turbinas hueca y visitable, con su turbina dentro
+    const hall = interiorShell('termica', TH.x + 4, TH.z - 2, 0.12, 42, 20, 15,
+      new THREE.MeshStandardMaterial({ color: 0xcfd4d6, roughness: 0.8, map: TEX.facade }),
+      { doorW: 6, doorH: 6.5, flat: true, floor: 0x8d9296,
+        sign: ['CENTRAL TÉRMICA DE ANDORRA', 'nave de turbinas · entra 🚪'],
+        signOpts: { bg: '#2b2f36', fg: '#ffd166', border: '#ffd166', font: 'bold 52px Arial,sans-serif' } });
+    { // turbina y generador dentro de la nave
+      const tg = new THREE.Group(); hall.group.add(tg);
+      const turb = cyl(2.6, 2.6, 15, MAT.metal, -6, 3.2, 0, 18); turb.rotation.z = Math.PI / 2; tg.add(turb);
+      for (let i = 0; i < 6; i++) tg.add(cyl(2.85 - i * 0.16, 2.85 - i * 0.16, 0.5, mat(0x7d8894, 0.5), -12 + i * 2.2, 3.2, 0, 18)).children;
+      tg.children.slice(1).forEach(r => { r.rotation.z = Math.PI / 2; });
+      tg.add(box(8, 4.4, 5.4, mat(0x3f6d8e, 0.55), 6.5, 2.2, 0));   // generador
+      tg.add(box(4.5, 3, 4, mat(0xb3543a, 0.6), 14, 1.5, 0));        // transformador
+      const ts = sign(['TURBINA · 350 MW', 'el carbón movía el Bajo Aragón'], 11, 2.4,
+        { bg: '#2b2f36', fg: '#ffd166', border: '#ffd166', font: 'bold 52px Arial,sans-serif' });
+      ts.position.set(0, 8.6, -9.4); tg.add(ts);
+      for (let i = 0; i < 5; i++) { // tuberías de vapor
+        const pipe = cyl(0.32, 0.32, 12, MAT.metal, -14 + i * 6.5, 9.5, -6.5, 10);
+        pipe.rotation.x = 0.5; tg.add(pipe);
+      }
+    }
+    // Torres de refrigeración con vapor
+    [[TH.x - 30, TH.z + 18], [TH.x - 30, TH.z - 16]].forEach(([tx, tz]) => {
+      const tower = cyl(6.4, 8.6, 21, new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.95, map: TEX.facade }), tx, thY + 10.5, tz, 20);
+      scene.add(tower);
+      scene.add(cyl(6.9, 6.9, 1.1, mat(0xb8a894, 0.9), tx, thY + 21.4, tz, 20));
+      addCollider(tx, tz, 9.2, 9.2);
+      thermalSteam.push({ x: tx, y: thY + 22.5, z: tz });
+    });
+    // Silos y parque de carbón con montañas negras
+    for (let i = 0; i < 3; i++) {
+      const sx = TH.x + 30, sz = TH.z - 22 + i * 11;
+      scene.add(cyl(4.6, 4.6, 17, mat(0xc9ced2, 0.65), sx, thY + 8.5, sz, 16));
+      const cap2 = new THREE.Mesh(new THREE.ConeGeometry(5, 2.6, 16), MAT.roofDark);
+      cap2.position.set(sx, thY + 18.3, sz); cap2.castShadow = true; scene.add(cap2);
+      addCollider(sx, sz, 5.2, 5.2);
+    }
+    const coalMat = mat(0x23262b, 1);
+    [[TH.x + 18, TH.z + 26, 8, 5.5], [TH.x + 30, TH.z + 22, 6.4, 4.4], [TH.x + 8, TH.z + 29, 5.4, 3.8],
+     [TH.x - 14, TH.z + 28, 7, 4.8], [TH.x - 24, TH.z + 30, 5.6, 4]].forEach(([px2, pz2, r2, h2]) => {
+      const pile = new THREE.Mesh(new THREE.ConeGeometry(r2, h2, 18), coalMat);
+      pile.position.set(px2, thY + h2 / 2, pz2); pile.castShadow = pile.receiveShadow = true;
+      scene.add(pile); addCollider(px2, pz2, r2 * 0.82, r2 * 0.82);
+    });
+    const coalSign = sign(['PARQUE DE CARBÓN', 'de las minas de Andorra ⛏️'], 11, 2.4,
+      { bg: '#23262b', fg: '#ffd166', border: '#ffd166', font: 'bold 54px Arial,sans-serif' });
+    coalSign.position.set(TH.x + 16, thY + 3.2, TH.z + 34); coalSign.rotation.y = 0.25; scene.add(coalSign);
+    // Cintas de carbón: del parque a la nave, con trozos en movimiento
+    const belt = (x1, z1, x2, z2, y1, y2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const bg2 = new THREE.Group();
+      bg2.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
+      bg2.rotation.y = Math.atan2(x2 - x1, z2 - z1);
+      bg2.rotation.x = -Math.atan2(y2 - y1, len);
+      bg2.add(box(1.7, 0.35, len, mat(0x3a3f46, 0.8), 0, 0, 0));
+      bg2.add(box(0.18, 0.7, len, MAT.metal, -0.85, 0.3, 0));
+      bg2.add(box(0.18, 0.7, len, MAT.metal, 0.85, 0.3, 0));
+      for (let i = 0; i < 7; i++) {
+        const lump = box(0.85, 0.5, 0.85, coalMat, rand(-0.3, 0.3), 0.45, -len / 2 + (i / 7) * len);
+        bg2.add(lump); beltCoal.push({ mesh: lump, len, off: i / 7 });
+      }
+      scene.add(bg2);
+      for (const f of [0.18, 0.5, 0.82]) { // patas de apoyo
+        const lx = lerp(x1, x2, f), lz = lerp(z1, z2, f), ly = lerp(y1, y2, f);
+        scene.add(cyl(0.22, 0.22, Math.max(1, ly - thY), MAT.metal, lx, (ly + thY) / 2, lz, 8));
+      }
+    };
+    belt(TH.x + 16, TH.z + 24, TH.x + 8, TH.z + 8, thY + 2.2, thY + 11.5);
+    belt(TH.x + 8, TH.z + 8, TH.x + 2, TH.z - 6, thY + 11.5, thY + 13.2);
+    // Valla perimetral con puerta abierta al este (se entra en coche)
+    const fenceMat = mat(0x6d7680, 0.6);
+    const fenceRun = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1), n = Math.max(2, Math.round(len / 6));
+      for (let i = 0; i <= n; i++)
+        scene.add(cyl(0.09, 0.09, 2.6, fenceMat, lerp(x1, x2, i / n), thY + 1.3, lerp(z1, z2, i / n), 6));
+      const rail = box(0.1, 0.12, len, fenceMat, (x1 + x2) / 2, thY + 2.45, (z1 + z2) / 2);
+      rail.rotation.y = Math.atan2(x2 - x1, z2 - z1); scene.add(rail);
+      const mesh2 = box(0.05, 2.1, len, new THREE.MeshStandardMaterial({ color: 0x8d97a1, roughness: 0.7, transparent: true, opacity: 0.4 }),
+        (x1 + x2) / 2, thY + 1.25, (z1 + z2) / 2);
+      mesh2.rotation.y = Math.atan2(x2 - x1, z2 - z1); scene.add(mesh2);
+      const steps = Math.ceil(len / 3.4);
+      for (let i = 0; i < steps; i++)
+        addCollider(lerp(x1, x2, (i + 0.5) / steps), lerp(z1, z2, (i + 0.5) / steps), 1.9, 1.9);
+    };
+    fenceRun(TH.x - 43, TH.z - 37, TH.x + 43, TH.z - 37);   // norte
+    fenceRun(TH.x - 43, TH.z + 37, TH.x + 43, TH.z + 37);   // sur
+    fenceRun(TH.x - 43, TH.z - 37, TH.x - 43, TH.z + 37);   // oeste
+    fenceRun(TH.x + 43, TH.z - 37, TH.x + 43, TH.z + 6);    // este, tramo norte
+    fenceRun(TH.x + 43, TH.z + 20, TH.x + 43, TH.z + 37);   // este, tramo sur (puerta entre +6 y +20)
+    const gate = sign(['CENTRAL TÉRMICA DE ANDORRA', 'ENDESA · 1979–2020 · puerta abierta'], 15, 3.2,
+      { bg: '#2b2f36', fg: '#ffd166', border: '#ffd166', font: 'bold 52px Arial,sans-serif', w: 1024, h: 220 });
+    gate.position.set(TH.x + 45, thY + 4.6, TH.z + 13); gate.rotation.y = Math.PI / 2; scene.add(gate);
+    scene.add(cyl(0.16, 0.16, 4.6, MAT.metal, TH.x + 45, thY + 2.3, TH.z + 7.5, 8));
+    scene.add(cyl(0.16, 0.16, 4.6, MAT.metal, TH.x + 45, thY + 2.3, TH.z + 18.5, 8));
+    streetSign(-404, -622, -0.7, 'CENTRAL TÉRMICA →');
+    const cs = sign(['CENTRAL TÉRMICA DE ANDORRA', 'demolida en la realidad (2022) · aquí sigue en pie'],
+      15, 3.2, { bg: '#2b2f36', fg: '#ffd166', border: '#ffd166', font: 'bold 54px Arial,sans-serif', w: 1024, h: 220 });
+    cs.position.set(-392, groundHeight(-392, -646) + 3.4, -646); cs.rotation.y = 1.15; scene.add(cs);
+    scene.add(cyl(0.09, 0.09, 3.4, MAT.metal, -392, groundHeight(-392, -646) + 1.7, -646, 8));
+  }
+  // Ermita de San Macario en alto, al noreste del casco
+  {
+    const ex = ANDORRA.ermita.x, ez = ANDORRA.ermita.z, ey = groundHeight(ex, ez);
+    building(ex, ez, 10, 14, 6.5, -0.5,
+      { color: 0xf0e6d2, sign: 'ERMITA DE SAN MACARIO', signOpts: { font: 'bold 50px Georgia,serif' }, onHill: true });
+    scene.add(cyl(1.5, 1.8, 7.5, MAT.white, ex + 7, ey + 3.4, ez + 4, 10));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.4, 10), MAT.roofDark);
+    cap.position.set(ex + 7, ey + 8.4, ez + 4); cap.castShadow = true; scene.add(cap);
+    addCollider(ex + 7, ez + 4, 1.9, 1.9);
+  }
+  // Olivares andorranos alrededor del pueblo
+  for (let i = 0; i < 42; i++) {
+    const x = cx + srange(-150, 150), z = cz + srange(-110, 120);
+    if (x > ANDORRA.minX - 8 && x < ANDORRA.maxX + 8 && z > ANDORRA.minZ - 8 && z < ANDORRA.maxZ + 8) continue;
+    if (dist2d(x, z, ANDORRA.chimney.x, ANDORRA.chimney.z) < 34) continue;
+    tree(x, z, 'olive', srange(0.9, 1.3));
+  }
+}
+// Vida de Andorra: la vagoneta va y viene y la rueda del castillete gira
+function updateAndorra(dt, t) {
+  if (mineWheel) mineWheel.rotation.x += dt * 0.55;
+  for (const b of beltCoal) // trozos de carbón subiendo por las cintas
+    b.mesh.position.z = -b.len / 2 + ((b.off + t * 0.045) % 1) * b.len;
+  if (Math.random() < dt * 2.2) // vapor de las torres de refrigeración
+    for (const st of thermalSteam)
+      spawnPuff(st.x + rand(-2, 2), st.y, st.z + rand(-2, 2), 0xf4f7f9, 2.6, 3.2, 3.4, 2.6, 0.5);
+  if (mineCart) {
+    mineCartT += dt * 0.14;
+    const u = 0.5 + 0.5 * Math.sin(mineCartT); // ida y vuelta por los raíles
+    mineCart.position.x = ANDORRA.museum.x - 19 + u * 38;
+    mineCart.position.y = Math.abs(Math.sin(t * 9)) * 0.03; // traqueteo
+    mineCart.rotation.z = Math.sin(t * 9) * 0.012;
+  }
+}
+// Visita guiada al Museo Minero MWINAS (actividad tranquila, con Acción)
+let museumCd = 0;
+function visitMuseum() {
+  if (museumCd > 0) { toast('⛏️ El guía está con otro grupo… vuelve en un momento.', 2.4); return false; }
+  museumCd = 20;
+  const first = state.museumVisits === 0;
+  state.museumVisits++;
+  sfx.pickup();
+  const lines = [
+    '⛏️ Guía: «Bienvenidos al Museo Minero MWINAS. Andorra creció con el carbón…»',
+    '⛏️ «La vagoneta que veis fuera bajaba cargada de la galería, turno tras turno.»',
+    '⛏️ «Y la chimenea de la térmica marcaba el horizonte. Ya no está, pero la memoria sí.»',
+    first ? '⛏️ Fin de la visita: te regalan una lamparita de minero. +40 € por la propina del grupo.'
+          : '⛏️ Fin de la visita. El guía te guiña: «Tú ya eres de la casa.»',
+  ];
+  lines.forEach((line, i) => setTimeout(() => toast(line, 3.6), i * 1900));
+  if (first) { state.money += 40; setTimeout(() => { sfx.money(); updateHUD(); }, lines.length * 1900); }
+  spawnParticles(ANDORRA.museum.door.x, 2.2, ANDORRA.museum.door.z, 0xffd166, 14, 2.6, 0.9);
+  save(); updateHUD();
+  return true;
+}
+
+
 for (let row = 0; row < 9; row++) for (let col = 0; col < 12; col++) {
   const x = 345 + col * 13 + srange(-1.5, 1.5), z = -18 + row * 17 + srange(-2, 2);
   if (dist2d(x, z, 430, 40) < 14) continue;
@@ -1464,6 +1895,29 @@ for (let i = 0; i < 7; i++) {
     heading: rand(0, 6.28), speed: rand(1.1, 1.8), wait: rand(0, 3), scared: 0, fallen: 0 });
 }
 
+// --- Andorra: vecinos mineros y tamborileros --------------------------------
+for (let i = 0; i < 8; i++) {
+  const spot = ANDORRA_SPOTS[i % ANDORRA_SPOTS.length];
+  const p = makePerson({
+    skin: pick([0xe8b48c, 0xd99e72, 0xc98a5e, 0xa06a42]),
+    shirt: pick([0x457b9d, 0xe9c46a, 0x2a7f62, 0xd96c4f, 0xf2f0e6, 0x33415c, 0x7a1f2b]),
+    pants: pick([0x2c3e63, 0x4a4a4a, 0x6b5a44]),
+    hair: pick([0x2a1c10, 0x4a2f1c, 0x8a8a8a, 0x14100c]),
+    dress: srand() < 0.3, curly: srand() < 0.2, hat: srand() < 0.2 ? 0x8a6a44 : null,
+  });
+  p.group.position.set(spot[0] + rand(-4, 4), 0, spot[1] + rand(-4, 4));
+  scene.add(p.group);
+  const bubble = makeBubble(); p.group.add(bubble);
+  peds.push({ ...p, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    isAndorra: true, chatCd: rand(2, 9),
+    x: p.group.position.x, z: p.group.position.z, tx: spot[0], tz: spot[1],
+    heading: rand(0, 6.28), speed: rand(1.1, 1.8), wait: rand(0, 3), scared: 0, fallen: 0 });
+}
+const ANDORRA_LINES = ['¡De Andorra de Teruel, no del país!', 'Aquí también rompemos la hora 🥁',
+  'La chimenea se echa de menos…', '¿Has visitado el Museo Minero? ⛏️',
+  'Mi abuelo bajaba a la mina cada día.', 'En San Macario se ve todo el pueblo.',
+  'Olivos y melocotón, como en Calanda.', '¡Aúpa Andorra!'];
+
 // --- Coches detallados ------------------------------------------------------
 const CAR_COLORS = [0xc0392b, 0x2471a3, 0xf2f0e6, 0x2b2b2b, 0x95a5a6, 0xe67e22, 0x27ae60, 0x7d3c98, 0xf1c40f, 0x5d8aa8];
 const rimTex = canvasTex((g, w, h) => {
@@ -1570,7 +2024,7 @@ function makeCar(color, { police = false, van = false, tractor = false } = {}) {
 }
 const ROUTES = [
   [[-520, 116], [-300, 92], [-120, 74], [60, 70], [240, 82], [420, 106], [520, 126], [420, 118], [240, 94], [60, 82], [-120, 86], [-300, 104], [-520, 128]],
-  [[-64, 70], [-90, -140], [-124, -330], [-146, -440], [-132, -330], [-98, -140], [-52, 66]],
+  [[-64, 70], [-90, -140], [-124, -330], [-168, -468], [-232, -552], [-300, -602], [-330, -616], [-302, -588], [-228, -538], [-152, -452], [-124, -330], [-98, -140], [-52, 66]], // A-1407 · Calanda ↔ Andorra
   [[236, 90], [330, 210], [430, 360], [492, 500], [418, 352], [318, 202], [228, 96]],
   [[-186, -10], [-52, -8], [52, -8], [176, -2], [236, 82], [118, 76], [44, 70], [-116, 74], [-206, 76], [-192, 2]],
   [[60, 78], [96, 220], [72, 372], [56, 220], [48, 80]],
@@ -1578,11 +2032,12 @@ const ROUTES = [
 ];
 const cars = [];
 function addCar(x, z, heading, opts = {}) {
-  const c = makeCar(opts.color || pick(CAR_COLORS), opts);
+  opts.color = opts.color || pick(CAR_COLORS);
+  const c = makeCar(opts.color, opts);
   c.group.position.set(x, groundHeight(x, z), z);
   c.group.rotation.y = heading;
   scene.add(c.group);
-  const car = { ...c, x, z, heading, speed: 0, vx: 0, vz: 0, steer: 0, health: 100, route: opts.route ?? -1, wp: opts.wp || 0, driver: opts.route !== undefined, police: !!opts.police, honkCd: 0 };
+  const car = { ...c, x, z, heading, speed: 0, vx: 0, vz: 0, steer: 0, health: 100, route: opts.route ?? -1, wp: opts.wp || 0, driver: opts.route !== undefined, police: !!opts.police, honkCd: 0, color: opts.color || 0xc0392b, van: !!opts.van, tractor: !!opts.tractor };
   cars.push(car);
   return car;
 }
@@ -1596,7 +2051,8 @@ const PARKED = [[-34, 38, Math.PI / 2], [36, 38, -Math.PI / 2], [-96, -16, Math.
   [-116, 58, 0], [118, 52, Math.PI], [-170, 44, Math.PI / 2], [150, 104, 0.4], [-70, 94, Math.PI / 2],
   [196, 8, 0], [-210, 92, Math.PI / 2], [44, -96, Math.PI / 2], [-140, -64, Math.PI / 2], [330, 62, Math.PI / 2],
   [-392, -262, 0.4], [70, 348, 0], [212, 214, 0.5], [-86, -180, 0.2], [-150, 150, 0.3],
-  [780, 36, Math.PI / 2], [824, -46, 0], [756, 12, Math.PI / 2], [846, 24, Math.PI]];
+  [780, 36, Math.PI / 2], [824, -46, 0], [756, 12, Math.PI / 2], [846, 24, Math.PI],
+  [-368, -606, Math.PI / 2], [-292, -634, -Math.PI / 2], [-342, -566, 0], [-286, -588, Math.PI]];
 for (const [x, z, h] of PARKED) addCar(x, z, h, { van: srand() < 0.15, tractor: srand() < 0.12 });
 const policeCars = [];
 for (let i = 0; i < 4; i++) {
@@ -2173,7 +2629,7 @@ function updateAmbientFx(dt) {
 // --- Mundo vivo y detallado + coleccionables --------------------------------
 // Prioridad: mundo libre. Vecinos con rutinas, perros, niños, abuelos,
 // terrazas, detalle urbano, pájaros, luces de Navidad, actividades tranquilas
-// y 30 ojos de Buñuel 👁 escondidos. Todo procedural y con culling por
+// y 33 ojos de Buñuel 👁 escondidos (30 originales + 3 en Andorra). Todo procedural y con culling por
 // distancia para cuidar el rendimiento en móvil.
 
 // Coleccionables: ojos de Buñuel flotando y girando (guiño a «Un perro andaluz»)
@@ -2193,6 +2649,8 @@ const EYES = [
   ['calandina-linea', 'La Calandina', 258, 386], ['alcaniz-plaza', 'Alcañiz 🥙', 800, 4],
   ['alcaniz-oeste', 'Alcañiz 🥙', 782, -18], ['alcaniz-este', 'Alcañiz 🥙', 818, -18],
   ['alcaniz-sur', 'Alcañiz 🥙', 800, 18], ['n420', 'Carreteras', 430, 112],
+  ['andorra-plaza', 'Andorra ⛏️', -330, -606], ['andorra-museo', 'Andorra ⛏️', -272, -556],
+  ['andorra-ermita', 'Andorra ⛏️', -246, -668],
 ].map(([id, zone, x, z]) => ({ id, zone, x, z }));
 const eyeObjs = [];
 function makeEye() {
@@ -2233,7 +2691,7 @@ function collectEye(e) {
   spawnParticles(e.x, e.baseY, e.z, 0x7fc8e8, 10, 2.4, 0.9);
   if (state.eyes.size >= EYES.length) {
     state.money += 500; sfx.mission();
-    toast('👁 ¡Los 30 ojos de Buñuel! El pueblo entero te mira… +500 €. Eres leyenda de Buñuel City.', 6);
+    toast(`👁 ¡Los ${EYES.length} ojos de Buñuel! Calanda, Alcañiz y Andorra te miran… +500 €. Eres leyenda de Buñuel City.`, 6);
   } else toast(`👁 Ojo de Buñuel recogido (${state.eyes.size}/${EYES.length}) · ${e.zone}`, 3);
   save(); updateHUD();
   return true;
@@ -2272,6 +2730,7 @@ function terrace(cx, cz, rot, umbrellaColor) {
   return g;
 }
 terrace(-24, 22, 0, 0xb23a48); terrace(48, 20, 0.2, 0x2a7f62);
+terrace(-292, -612, Math.PI / 2, 0x2a7f62); // terraza del Bar El Minero (Andorra)
 terrace(-140, 24, 0, 0xe9c46a); terrace(792, 24, 0, 0xd96c4f);
 for (const [x, z, rot, name, bg] of [
   [-58, 2, Math.PI, 'PANADERÍA · HORNO DE LEÑA', '#8a5a2b'], [62, 2, Math.PI, 'PELUQUERÍA MARI', '#7a3b69'],
@@ -2351,6 +2810,8 @@ let christmasLights = null;
   garland(-30, 18, -30, -8, 8.5); garland(30, 18, 30, -8, 8.5);
   for (let x = -140; x < 140; x += 28) garland(x, -14, x + 14, 4, 7.6);
   garland(776, 16, 824, 16, 7.5); garland(776, -30, 824, -30, 7.5);
+  garland(-366, -600, -294, -600, 8); garland(-366, -640, -294, -640, 8);
+  garland(-366, -600, -366, -640, 8); garland(-294, -600, -294, -640, 8); // plaza de Andorra
   const geo = new THREE.SphereGeometry(0.14, 8, 6);
   const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 });
   christmasLights = new THREE.InstancedMesh(geo, material, pts.length);
@@ -2373,7 +2834,7 @@ for (let i = 0; i < 16; i++) {
   const wr = box(1.15, 0.05, 0.34, wingMat, 0.58, 0, 0, false);
   const body = box(0.24, 0.2, 0.72, mat(0xe8e2d2), 0, 0, 0, false);
   g.add(wl, wr, body); scene.add(g);
-  birds.push({ g, wl, wr, cx: pick([0, 40, 800, -220]), cz: pick([0, 400, -10, -120]),
+  birds.push({ g, wl, wr, cx: pick([0, 40, 800, -220, -330]), cz: pick([0, 400, -10, -120, -620]),
     r: rand(35, 95), h: rand(38, 72), a: rand(0, 6.28), sp: rand(0.05, 0.11) * (i % 2 ? 1 : -1), ph: rand(0, 6) });
 }
 
@@ -2456,6 +2917,7 @@ function routineSpot(p) {
   const h = state.time;
   if (p.isKid) return h >= 8 && h < 21 ? [rand(-20, 20), rand(6, 26)] : pick(HOME_SPOTS);
   if (p.isAlcaniz) return h >= 22 || h < 7 ? [800 + rand(-34, 34), rand(-40, 30)] : pick(ALCANIZ_SPOTS);
+  if (p.isAndorra) return h >= 22 || h < 7 ? [-330 + rand(-40, 40), -620 + rand(-36, 36)] : pick(ANDORRA_SPOTS);
   if (p.isWorker || p.isBoss) return pick(CALANDINA_SPOTS);
   if (h >= 22.5 || h < 6.5) return pick(HOME_SPOTS); // a casa, que mañana madruga el pueblo
   if (h < 10) return pick([[18, 24], [-24, 22], [96, -26], [0, 16], [-84, -4]]); // tienda, bar, farmacia, CBC
@@ -2492,6 +2954,8 @@ const PHOTO_SPOTS = [
   { id: 'calvario', name: 'Calanda desde el Monte Calvario', x: -216, z: -108 },
   { id: 'pilar', name: 'Templo del Pilar y castillo', x: 146, z: -52 },
   { id: 'alcaniz', name: 'Alcañiz y sus kebabs 🥙', x: 800, z: 16 },
+  { id: 'andorra', name: 'Andorra y la chimenea de la térmica ⛏️', x: -318, z: -600 },
+  { id: 'termica', name: 'Central Térmica de Andorra 🏭', x: -388, z: -652 },
 ];
 for (const ph of PHOTO_SPOTS) {
   const g = new THREE.Group();
@@ -2597,6 +3061,368 @@ function startRace() {
   sfx.pickup();
 }
 
+// --- Interiores amueblados + casa de Bernat + barca -------------------------
+// Iglesia de la Esperanza, Centro Buñuel (cine), bar de la plaza y la casa
+// de Bernat en la calle Virgen del Campo de Calanda, con garaje donde el
+// coche que dejes queda guardado entre sesiones. Y una barca en el embalse.
+const BERNAT_HOUSE = { cx: 96, cz: 42, door: { x: 96, z: 49 }, garage: { x: 117, z: 44 } };
+const GARAGE_KEY = 'bunuel-city-garage';
+let cinemaScreen = null, cinemaCtx = null, cinemaTex = null, tvScreenMat = null;
+const BOAT_HOME = { x: 166, z: 424, heading: -1.2 };
+let boat = null;
+{
+  // Iglesia: bancos, altar, vidrieras de colores, órgano y velas
+  const iglesia = interiors.find(i => i.name === 'iglesia');
+  const g = iglesia.group;
+  const pewMat = mat(0x6e4a2c, 0.8);
+  for (let row = 0; row < 6; row++) for (const sd of [-1, 1]) {
+    const x = sd * 3.9, z = -4 + row * 2.7;
+    g.add(roundedBox(5.6, 0.16, 0.85, pewMat, x, 0.72, z, 0.06));
+    g.add(box(5.6, 0.85, 0.14, pewMat, x, 1.15, z + 0.48, false));
+    for (const lx of [-2.4, 2.4]) g.add(box(0.18, 0.72, 0.7, pewMat, x + lx, 0.36, z, false));
+    addCollider(34 + x, -42 + z, 2.9, 0.65);
+  }
+  g.add(box(3.4, 0.16, 20, mat(0x7a1f2b), 0, 0.2, 2, false)); // alfombra del pasillo
+  // Altar mayor al fondo, con retablo dorado, cruz y velas
+  g.add(box(11, 0.7, 5, MAT.stone, 0, 0.35, -12.2, false));
+  g.add(roundedBox(5.4, 1.25, 1.5, mat(0xf2ead6), 0, 1.3, -11.6, 0.1));
+  g.add(box(9.5, 8.5, 0.5, mat(0x8a6a34, 0.5), 0, 5.6, -14.4, false));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++)
+    g.add(box(2.4, 3.2, 0.2, mat([0x7a3b69, 0x2c6e9e, 0xb23a48, 0x2a7f62, 0xe9c46a, 0x457b9d][i * 2 + j], 0.6),
+      -3 + i * 3, 4 + j * 3.8, -14.1, false));
+  g.add(cyl(0.09, 0.09, 2.6, mat(0xc9a227, 0.35), 0, 3.3, -11.6, 8));
+  g.add(box(1.3, 0.16, 0.16, mat(0xc9a227, 0.35), 0, 3.9, -11.6, false));
+  for (const sd of [-1, 1]) {
+    g.add(cyl(0.16, 0.2, 1.5, mat(0xc9a227, 0.4), sd * 2.2, 1.45, -11.6, 10));
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffc94d, emissive: 0xff9d1c, emissiveIntensity: 2.2 }));
+    flame.position.set(sd * 2.2, 2.42, -11.6); flame.scale.y = 1.5; g.add(flame);
+  }
+  addCollider(34, -53.6, 3.2, 1.2);
+  // Vidrieras de colores en los laterales, con luz emisiva suave
+  const glassCols = [0x2c6e9e, 0xb23a48, 0xe9c46a, 0x2a7f62, 0x7a3b69, 0xd96c4f];
+  for (let i = 0; i < 4; i++) for (const sd of [-1, 1]) {
+    const win = box(0.16, 6.4, 2.5, new THREE.MeshStandardMaterial({
+      color: glassCols[(i + (sd > 0 ? 3 : 0)) % glassCols.length],
+      emissive: glassCols[(i + (sd > 0 ? 3 : 0)) % glassCols.length], emissiveIntensity: 0.55, roughness: 0.3 }),
+      sd * 8.28, 7.6, -9 + i * 6.2, false);
+    g.add(win);
+    g.add(box(0.2, 6.8, 0.28, MAT.stoneDark, sd * 8.28, 7.6, -9 + i * 6.2 - 1.35, false));
+    g.add(box(0.2, 6.8, 0.28, MAT.stoneDark, sd * 8.28, 7.6, -9 + i * 6.2 + 1.35, false));
+  }
+  // Órgano en el coro, sobre la puerta
+  g.add(box(9, 0.4, 3.4, mat(0x6e4a2c), 0, 5.6, 13.2, false));
+  for (let i = 0; i < 11; i++)
+    g.add(cyl(0.16, 0.2, 2.2 + Math.sin(i / 10 * Math.PI) * 2.4, mat(0xb9c0c8, 0.3), -3.4 + i * 0.68, 7.4, 14.2, 10));
+  g.add(roundedBox(3.6, 1.5, 1.1, mat(0x4a2f1c), 0, 6.5, 12.6, 0.12));
+  const orgSign = sign('🎵 ÓRGANO', 3.4, 0.9, { bg: '#3a2c1e', fg: '#ffd166', border: '#ffd166', font: 'bold 56px Arial,sans-serif' });
+  orgSign.position.set(0, 4.6, 11.4); orgSign.rotation.y = Math.PI; g.add(orgSign);
+}
+{
+  // Centro Buñuel: sala de cine con escena surrealista animada por código
+  const cbc = interiors.find(i => i.name === 'cbc');
+  const g = cbc.group;
+  g.add(box(17, 0.16, 11, mat(0x2c2438), 0, 0.2, 0, false));
+  // Pantalla al fondo (norte) con cortinas rojas
+  cinemaCtx = document.createElement('canvas').getContext('2d');
+  cinemaCtx.canvas.width = 512; cinemaCtx.canvas.height = 288;
+  cinemaTex = new THREE.CanvasTexture(cinemaCtx.canvas);
+  cinemaTex.colorSpace = THREE.SRGBColorSpace;
+  cinemaScreen = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 6.4),
+    new THREE.MeshBasicMaterial({ map: cinemaTex }));
+  cinemaScreen.position.set(0, 4.6, -6.2); g.add(cinemaScreen);
+  g.add(box(12.3, 7.2, 0.3, mat(0x14100c), 0, 4.6, -6.38, false));
+  for (const sd of [-1, 1]) {
+    g.add(box(1.7, 8.6, 0.5, mat(0x7a1f2b), sd * 6.9, 4.3, -6.1, false));
+    for (let i = 0; i < 4; i++) g.add(cyl(0.24, 0.24, 8.6, mat(0x93262f), sd * (6.35 + i * 0.36), 4.3, -5.95, 8));
+  }
+  // Butacas en filas mirando a la pantalla
+  const seatMat = mat(0x8c2f3a, 0.85);
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 7; i++) {
+    const x = -6.6 + i * 2.2, z = -1.6 + row * 2.3;
+    if (i === 3) continue; // pasillo central
+    g.add(roundedBox(1.55, 0.32, 1.3, seatMat, x, 0.72, z, 0.12));
+    const back = roundedBox(1.55, 1.5, 0.3, seatMat, x, 1.35, z + 0.62, 0.12);
+    back.rotation.x = 0.14; g.add(back);
+    g.add(box(0.2, 0.72, 1.1, mat(0x2b2f36), x - 0.85, 0.36, z, false));
+    g.add(box(0.2, 0.72, 1.1, mat(0x2b2f36), x + 0.85, 0.36, z, false));
+  }
+  addCollider(-84 - 4.4, -24 + 0.7, 3.6, 3.2); addCollider(-84 + 4.4, -24 + 0.7, 3.6, 3.2);
+  // Proyector con haz de luz y carteles surrealistas
+  g.add(box(1.1, 0.8, 1.5, mat(0x22262b, 0.4), 0, 3.1, 5.6, false));
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(3.4, 11.5, 18, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+  beam.position.set(0, 3.9, 0); beam.rotation.x = -Math.PI / 2 + 0.12; g.add(beam);
+  for (const [lx, txt] of [[-9.2, '👁 UN PERRO ANDALUZ · 1929'], [9.2, '🎬 LOS OLVIDADOS · 1950']]) {
+    const poster = sign(txt, 5.2, 1.5, { bg: '#f5efe0', fg: '#1c2438', border: '#7a1f2b', font: 'bold 46px Georgia,serif', w: 768, h: 220 });
+    poster.position.set(lx, 4.4, 0); poster.rotation.y = lx < 0 ? Math.PI / 2 : -Math.PI / 2; g.add(poster);
+  }
+  const cineSign = sign('🎬 SIÉNTATE Y MIRA · Acción', 7.5, 1.2,
+    { bg: '#1c2438', fg: '#ffd166', border: '#ffd166', font: 'bold 52px Arial,sans-serif' });
+  cineSign.position.set(0, 2.2, 5.9); cineSign.rotation.y = Math.PI; g.add(cineSign);
+}
+{
+  // Bar de la plaza: barra, mesas, vecinos de tertulia
+  const bar = interiors.find(i => i.name === 'bar');
+  const g = bar.group; // local: frente (+z) mira a la plaza; barra al fondo (-z)
+  g.add(box(11, 1.15, 1.2, mat(0x6e4a2c), 0, 0.58, -4.2));
+  g.add(box(11.4, 0.16, 1.5, mat(0xf2ead6, 0.4), 0, 1.22, -4.2, false));
+  g.add(box(11, 2.6, 0.35, mat(0x4a2f1c), 0, 3.4, -5.25, false)); // estantería
+  for (let i = 0; i < 14; i++)
+    g.add(cyl(0.13, 0.16, rand(0.55, 0.85), mat(pick([0x2a7f62, 0xb23a48, 0xe9c46a, 0x457b9d]), 0.3),
+      -5 + i * 0.78, 2.9 + (i % 2) * 0.95, -5.0, 8));
+  const menu = sign(['☕ CAFÉ 1,50 € · BOCADILLO 5 €', 'TAPA DEL DÍA: OLIVAS DE CALANDA 🫒'], 8.5, 1.9,
+    { bg: '#1c2438', fg: '#ffe9a8', border: '#ffd166', font: 'bold 52px Arial,sans-serif', w: 1024, h: 230 });
+  menu.position.set(0, 5.6, -5.35); g.add(menu);
+  addCollider(-24, 36 + 4.2, 5.7, 0.85); // barra (rot PI: el fondo local es +z mundial)
+  for (const [lx, lz] of [[-4.4, 0.6], [0, 1.6], [4.4, 0.6], [-4.4, -1.8], [4.4, -1.8]]) {
+    g.add(cyl(0.85, 0.85, 0.1, mat(0xf2f0e6, 0.5), lx, 0.95, lz, 16));
+    g.add(cyl(0.08, 0.12, 0.95, MAT.metal, lx, 0.48, lz, 8));
+    g.add(cyl(0.11, 0.13, 0.2, mat(0xf7b267, 0.4), lx + 0.3, 1.1, lz + 0.2, 8));
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * Math.PI * 2 + lx;
+      const chair = box(0.52, 0.9, 0.52, mat(0x8a6a44), lx + Math.sin(a) * 1.35, 0.45, lz + Math.cos(a) * 1.35, false);
+      chair.rotation.y = a; g.add(chair);
+    }
+    const [wx, wz] = [-24 - lx, 36 - lz]; // rot PI
+    addCollider(wx, wz, 0.8, 0.8);
+  }
+  // Camarero tras la barra y dos vecinos de tertulia (estacionarios)
+  const camarero = addLivingPed(-24 + 2.5, 36 + 5.0,
+    { skin: 0xd99e72, shirt: 0xf2f0e6, pants: 0x2b2f36, hair: 0x2a1c10 },
+    { stationary: true, isBarman: true, speed: 0, greetCd: 0 });
+  camarero.heading = Math.PI; camarero.kebab = { rot: Math.PI };
+  for (const [x, z, shirt] of [[-28.4, 34.2, 0x6b7a8f], [-19.6, 37.8, 0x8a6a44]]) {
+    const v = addLivingPed(x, z, { skin: 0xe8b48c, shirt, pants: 0x4a4a4a, hair: 0xd8d8d8 },
+      { stationary: true, isBarman: true, speed: 0, greetCd: rand(3, 9) });
+    v.heading = rand(0, 6.28); v.kebab = { rot: v.heading };
+  }
+}
+{
+  // Casa de Bernat en la calle Virgen del Campo (Calanda): base con garaje
+  const casa = interiorShell('casa-bernat', BERNAT_HOUSE.cx, BERNAT_HOUSE.cz, 0, 16, 12, 7,
+    facadeMat(0xf0e2c8), { doorW: 3.2, roofH: 3, floorMat: mat(0xc9a876) });
+  const g = casa.group;
+  const s = sign('🏠 CASA DE BERNAT', 8.5, 1.5,
+    { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 60px Georgia,serif' });
+  s.position.set(0, 5.9, 6.22); g.add(s);
+  const aw = box(9, 0.12, 2, awningMat(0x2a7f62), 0, 3.8, 6.9); aw.rotation.x = 0.32; g.add(aw);
+  for (const wx of [-5.4, 5.4]) {
+    g.add(box(2.8, 2.2, 0.16, MAT.window, wx, 2.2, 6.06, false));
+    g.add(box(3.1, 0.24, 0.5, mat(0xb05a32), wx, 0.95, 6.25, false)); // jardinera
+    for (let i = 0; i < 4; i++) g.add(blob(0.24, mat(pick([0xd94f6a, 0xe63946, 0x3f7d3a])), wx - 1.1 + i * 0.72, 1.28, 6.25));
+  }
+  // Jardín delantero con buzón y camino
+  scene.add(box(18, 0.12, 7, mat(0x6d9a4e), BERNAT_HOUSE.cx, 0.06, BERNAT_HOUSE.cz + 9.5, false));
+  scene.add(box(3, 0.16, 7, groundMat(MAT.plazaPaving, 2, 4), BERNAT_HOUSE.cx, 0.1, BERNAT_HOUSE.cz + 9.5, false));
+  scene.add(box(0.7, 0.55, 0.5, mat(0xb23a48), BERNAT_HOUSE.cx + 2.6, 1.15, BERNAT_HOUSE.cz + 12.4));
+  scene.add(cyl(0.06, 0.06, 1.1, MAT.metal, BERNAT_HOUSE.cx + 2.6, 0.55, BERNAT_HOUSE.cz + 12.4, 8));
+  // Salón acogedor: sofá, tele, alfombra, mesa
+  g.add(box(7.5, 0.14, 5.5, mat(0x7a3b4a), -3.4, 0.24, 1.4, false)); // alfombra
+  const sofaMat = mat(0x3d6e8c, 0.9);
+  g.add(roundedBox(4.6, 1.0, 1.7, sofaMat, -3.4, 0.75, 3.4, 0.28));
+  g.add(roundedBox(4.6, 1.5, 0.55, sofaMat, -3.4, 1.45, 4.15, 0.24));
+  for (const sd of [-1, 1]) g.add(roundedBox(0.65, 1.15, 1.8, sofaMat, -3.4 + sd * 2.45, 1.0, 3.4, 0.24));
+  for (const sd of [-1, 1]) g.add(roundedBox(1.15, 0.85, 0.35, mat(sd < 0 ? 0xe9c46a : 0xd96c4f), -3.4 + sd * 1.5, 1.35, 3.85, 0.16));
+  addCollider(BERNAT_HOUSE.cx - 3.4, BERNAT_HOUSE.cz + 3.4, 2.7, 1.1);
+  g.add(roundedBox(2.6, 0.5, 1.1, mat(0x6e4a2c), -3.4, 0.45, 0.9, 0.1)); // mesa baja
+  tvScreenMat = new THREE.MeshStandardMaterial({ color: 0x1c3a5e, emissive: 0x2c6e9e, emissiveIntensity: 0.9, roughness: 0.25 });
+  g.add(box(4.4, 2.5, 0.22, mat(0x14181e, 0.35), -3.4, 2.2, -1.9, false));
+  g.add(box(4.05, 2.15, 0.1, tvScreenMat, -3.4, 2.2, -1.76, false));
+  g.add(box(4.8, 0.55, 0.9, mat(0x5a4632), -3.4, 0.45, -1.85, false));
+  const tvSign = sign('📺 BernatCloud · Jellyfin', 4.4, 0.8,
+    { bg: '#14181e', fg: '#7fc8e8', border: '#2c6e9e', font: 'bold 50px Arial,sans-serif' });
+  tvSign.position.set(-3.4, 3.85, -1.8); g.add(tvSign);
+  // Cocina y rincón BernatCloud con rack de lucecitas
+  g.add(box(5.5, 1.15, 1.3, mat(0xd8dee2, 0.5), 4.9, 0.58, -5.1));
+  g.add(box(5.7, 0.14, 1.5, mat(0x8a6a44), 4.9, 1.22, -5.1, false));
+  g.add(box(1.5, 2.6, 1.2, mat(0xe8ecee, 0.4), 7.1, 1.3, -3.6)); // nevera
+  addCollider(BERNAT_HOUSE.cx + 4.9, BERNAT_HOUSE.cz - 5.1, 2.9, 0.85);
+  const rack = new THREE.Group(); rack.position.set(7.2, 0, 1.8); g.add(rack);
+  rack.add(box(1.3, 3.2, 1.1, mat(0x22262b, 0.45), 0, 1.6, 0));
+  for (let i = 0; i < 6; i++) {
+    rack.add(box(1.1, 0.36, 0.08, mat(0x394048, 0.4), 0, 0.55 + i * 0.48, 0.58, false));
+    for (let j = 0; j < 4; j++)
+      rack.add(blob(0.045, new THREE.MeshStandardMaterial({ color: 0x51d88a, emissive: 0x2ea85c, emissiveIntensity: 2 }),
+        -0.42 + j * 0.28, 0.55 + i * 0.48, 0.64));
+  }
+  const rackSign = sign('🖥 BernatCloud', 2.6, 0.8,
+    { bg: '#14181e', fg: '#51d88a', border: '#2ea85c', font: 'bold 52px Arial,sans-serif' });
+  rackSign.position.set(0, 3.7, 0.4); rack.add(rackSign);
+  addCollider(BERNAT_HOUSE.cx + 7.2, BERNAT_HOUSE.cz + 1.8, 0.85, 0.75);
+  // Cama para dormir y guardar partida
+  const bed = new THREE.Group(); bed.position.set(-6.2, 0, -4.2); g.add(bed);
+  bed.add(roundedBox(2.6, 0.75, 4.4, mat(0x6e4a2c), 0, 0.45, 0, 0.14));
+  bed.add(roundedBox(2.4, 0.5, 4.1, mat(0xf2ead6), 0, 0.95, 0, 0.18));
+  bed.add(roundedBox(2.45, 0.34, 2.7, mat(0x2a7f8c), 0, 1.12, 0.62, 0.16)); // manta
+  bed.add(roundedBox(1.7, 0.42, 0.95, mat(0xffffff), 0, 1.28, -1.55, 0.2)); // almohada
+  bed.add(box(2.6, 1.9, 0.3, mat(0x5a3a22), 0, 1.15, -2.25, false));
+  addCollider(BERNAT_HOUSE.cx - 6.2, BERNAT_HOUSE.cz - 4.2, 1.5, 2.4);
+  const sleepSign = sign('🛏 DORMIR · Acción', 4.2, 1,
+    { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 54px Arial,sans-serif' });
+  sleepSign.position.set(-6.2, 3.1, -5.7); g.add(sleepSign);
+  // Parabólica y placas solares en el tejado (guiño homelab)
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
+    mat(0xe8ecee, 0.4));
+  dish.position.set(5.6, 8.6, -2); dish.rotation.set(2.4, 0, 0.5); casa.roofGroup.add(dish);
+  for (let i = 0; i < 3; i++) {
+    const panel = box(2.6, 0.12, 1.7, mat(0x1c3a5e, 0.25), -4.5 + i * 3, 8.15, 1.5, false);
+    panel.rotation.x = -0.42; casa.roofGroup.add(panel);
+  }
+  // Garaje abierto junto a la casa: el coche que dejes queda guardado
+  const gx = BERNAT_HOUSE.garage.x, gz = BERNAT_HOUSE.garage.z;
+  scene.add(box(11, 0.16, 13, groundMat(MAT.asphalt, 3, 3.5), gx, 0.08, gz, false));
+  scene.add(box(11, 5.6, 0.45, facadeMat(0xe2d2b2), gx, 2.8, gz - 6.5));
+  scene.add(box(0.45, 5.6, 13, facadeMat(0xe2d2b2), gx - 5.5, 2.8, gz));
+  scene.add(box(0.45, 5.6, 13, facadeMat(0xe2d2b2), gx + 5.5, 2.8, gz));
+  const groof = box(12, 0.4, 14, MAT.roofDark, gx, 5.85, gz); scene.add(groof);
+  const gsign = sign('🚗 GARAJE · tu coche se guarda aquí', 9.5, 1.5,
+    { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 52px Arial,sans-serif' });
+  gsign.position.set(gx, 4.9, gz + 6.7); scene.add(gsign);
+  addCollider(gx, gz - 6.5, 5.7, 0.4); addCollider(gx - 5.5, gz, 0.4, 6.7); addCollider(gx + 5.5, gz, 0.4, 6.7);
+  for (let i = 0; i < 3; i++) scene.add(box(1.1, 0.9, 1.1, mat(0xb08954), gx - 4.2, 0.45 + i * 0.92, gz - 5.2, false));
+  scene.add(cyl(0.55, 0.55, 0.4, mat(0x17191c), gx + 4.4, 0.55, gz - 5.4, 14));
+  scene.add(cyl(0.55, 0.55, 0.4, mat(0x17191c), gx + 4.4, 1.0, gz - 5.4, 14));
+  // Coche guardado de sesiones anteriores, si lo hay
+  try {
+    const savedCar = JSON.parse(localStorage.getItem(GARAGE_KEY));
+    if (savedCar) {
+      const c = savedCar.bike
+        ? addBike(gx, gz + 1, Math.PI, { color: savedCar.color, moto: savedCar.moto })
+        : addCar(gx, gz + 1, Math.PI, { color: savedCar.color, van: savedCar.van, tractor: savedCar.tractor });
+      c.owned = true; c.stolen = false; c.fromGarage = true;
+    }
+  } catch (e) {}
+}
+const inGarage = (x, z) => Math.abs(x - BERNAT_HOUSE.garage.x) < 5.4 && Math.abs(z - BERNAT_HOUSE.garage.z) < 6.4;
+// Barca de remos en la orilla del embalse, cogible con Acción
+{
+  const g = new THREE.Group();
+  const hullMat = mat(0x7a4a2c, 0.75);
+  const hull = roundedBox(2.1, 0.85, 5.2, hullMat, 0, 0.45, 0, 0.34); g.add(hull);
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(1.02, 1.9, 4), hullMat);
+  bow.position.set(0, 0.5, 3.35); bow.rotation.set(Math.PI / 2, Math.PI / 4, 0);
+  bow.scale.set(1, 1, 0.62); bow.castShadow = true; g.add(bow);
+  g.add(box(1.8, 0.14, 4.6, mat(0xc9a876), 0, 0.92, 0, false)); // cubierta/borde
+  g.add(box(1.55, 0.3, 3.9, mat(0x5a3a22), 0, 0.72, 0, false)); // interior
+  for (const bz of [-1.5, 0.1, 1.6]) g.add(box(1.6, 0.16, 0.55, mat(0xa87c50), 0, 0.95, bz, false));
+  const oars = [];
+  for (const sd of [-1, 1]) {
+    const oar = new THREE.Group(); oar.position.set(sd * 1.0, 1.0, 0.1);
+    const shaft = cyl(0.045, 0.045, 3.1, mat(0xc9a876), sd * 1.45, 0, 0, 8);
+    shaft.rotation.z = Math.PI / 2; oar.add(shaft);
+    oar.add(box(0.95, 0.07, 0.34, mat(0xa87c50), sd * 3.1, 0, 0, false));
+    g.add(oar); oars.push(oar);
+  }
+  const bsign = sign('🛶 BARCA · Acción para remar', 5.4, 1.1,
+    { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 50px Arial,sans-serif' });
+  bsign.position.set(0, 2.6, -2.8); bsign.rotation.y = Math.PI; g.add(bsign);
+  g.position.set(BOAT_HOME.x, 0.32, BOAT_HOME.z); g.rotation.y = BOAT_HOME.heading;
+  scene.add(g);
+  boat = { group: g, oars, x: BOAT_HOME.x, z: BOAT_HOME.z, heading: BOAT_HOME.heading,
+    speed: 0, vx: 0, vz: 0, steer: 0, health: 100, route: -1, wp: 0, driver: false,
+    police: false, honkCd: 0, boat: true, owned: true, L: 6.4, W: 2.2,
+    wheels: [], frontPivots: [],
+    headMat: new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0 }),
+    tailMat: new THREE.MeshStandardMaterial({ color: 0x8c1f28, emissive: 0xd92b3a, emissiveIntensity: 0.4 }),
+    beacon: null, headlight: { intensity: 0 } };
+  cars.push(boat);
+  // Embarcadero de madera en la orilla
+  const dock = box(3.2, 0.28, 12, mat(0x8a6a44), 174, 0.55, 430);
+  dock.rotation.y = 0.5; scene.add(dock);
+  for (let i = 0; i < 5; i++)
+    scene.add(cyl(0.16, 0.18, 1.3, mat(0x5a4632), 170 + i * 2.2, 0.3, 426 + i * 2.1, 8));
+}
+// Vida de interiores: tejados que se ocultan, cine animado, tele, barca
+function drawCinema(t) {
+  if (!cinemaCtx) return;
+  const g = cinemaCtx, W = 512, H = 288;
+  const phase = (t * 0.14) % 1;
+  g.fillStyle = '#101018'; g.fillRect(0, 0, W, H);
+  // Luna surrealista cruzando
+  const mx = 60 + phase * 390, my = 78 - Math.sin(phase * Math.PI) * 34;
+  g.fillStyle = '#f2ead6'; g.beginPath(); g.arc(mx, my, 34, 0, 7); g.fill();
+  g.fillStyle = '#101018'; g.beginPath(); g.arc(mx + 16, my - 8, 30, 0, 7); g.fill();
+  // El ojo de Buñuel, enorme, parpadeando
+  const blink = Math.abs(Math.sin(t * 0.9)) > 0.92 ? 0.12 : 1;
+  g.save(); g.translate(256, 168); g.scale(1, blink);
+  g.fillStyle = '#f8f4ea'; g.beginPath(); g.ellipse(0, 0, 118, 62, 0, 0, 7); g.fill();
+  g.fillStyle = '#2c6e9e'; g.beginPath(); g.arc(Math.sin(t * 0.7) * 26, 0, 34, 0, 7); g.fill();
+  g.fillStyle = '#101418'; g.beginPath(); g.arc(Math.sin(t * 0.7) * 26, 0, 17, 0, 7); g.fill();
+  g.restore();
+  // Tambores de Calanda en la parte baja, botando al redoble
+  for (let i = 0; i < 5; i++) {
+    const x = 86 + i * 85, bounce = Math.abs(Math.sin(t * 7 + i * 1.3)) * 9;
+    g.fillStyle = '#7a1f2b'; g.fillRect(x - 27, 232 - bounce, 54, 42);
+    g.fillStyle = '#f2ead6'; g.beginPath(); g.ellipse(x, 232 - bounce, 27, 9, 0, 0, 7); g.fill();
+    g.strokeStyle = '#c9a86a'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(x - 22, 196 - bounce); g.lineTo(x - 6, 226 - bounce); g.stroke();
+    g.beginPath(); g.moveTo(x + 22, 196 - Math.abs(Math.cos(t * 7 + i)) * 9); g.lineTo(x + 6, 226 - bounce); g.stroke();
+  }
+  g.fillStyle = 'rgba(255,209,102,.92)'; g.font = 'bold 25px Georgia,serif'; g.textAlign = 'center';
+  g.fillText('UN OJO SOBRE CALANDA', 256, 38);
+  cinemaTex.needsUpdate = true;
+}
+let cinemaDrawT = 0;
+function updateInteriors(dt, t) {
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  for (const interior of interiors) {
+    const inside = state.playing && !state.inCar && interior.inside(px, pz, 0.4);
+    interior.roofGroup.visible = !inside;
+    if (inside && !interior.wasInside && interior.name === 'iglesia') {
+      sfx.bell(0.05);
+      toast('⛪ Iglesia de la Esperanza. Silencio, vidrieras y olor a cera.', 3.4);
+    }
+    if (inside && !interior.wasInside && interior.name === 'cbc')
+      toast('🎬 Centro Buñuel: siéntate con Acción y mira la escena surrealista.', 3.4);
+    if (inside && !interior.wasInside && interior.name === 'casa-bernat')
+      toast('🏠 Tu casa, Bernat. Duerme en la cama para guardar y amanecer.', 3.4);
+    interior.wasInside = inside;
+  }
+  cinemaDrawT -= dt;
+  if (cinemaDrawT <= 0 && dist2d(px, pz, -84, -24) < 130) { drawCinema(t); cinemaDrawT = 0.12; }
+  if (tvScreenMat) tvScreenMat.emissiveIntensity = 0.75 + Math.sin(t * 2.3) * 0.25;
+  if (museumCd > 0) museumCd -= dt;
+  if (boat && state.inCar !== boat) { // barca amarrada: balanceo suave
+    boat.group.position.y = 0.32 + Math.sin(t * 1.6) * 0.06;
+    boat.group.rotation.z = Math.sin(t * 1.3) * 0.03;
+    boat.oars.forEach((oar, i) => { oar.rotation.z = Math.sin(t * 1.3 + i) * 0.05; });
+  }
+}
+function watchCinema() {
+  const first = !state.cinemaSeen;
+  state.cinemaSeen = true;
+  sfx.camera();
+  toast(first
+    ? '🎬 «Un ojo sobre Calanda»: luna, ojo y tambores. Surrealismo de pueblo. +30 € de inspiración.'
+    : '🎬 Otra vez la escena surrealista. El ojo nunca parpadea igual.', 4.2);
+  if (first) { state.money += 30; setTimeout(() => { sfx.money(); updateHUD(); }, 600); }
+  save(); updateHUD();
+  return true;
+}
+function buyCoffee() {
+  if (state.money < 4) { toast('☕ El café cuesta 4 €. El camarero te mira con pena…', 3); return false; }
+  state.money -= 4;
+  const healed = Math.min(35, 100 - state.health);
+  state.health = Math.min(100, state.health + 35);
+  sfx.money();
+  toast(`☕ Café y bocadillo en el bar de la plaza (-4 €). ${healed > 0 ? `+${Math.round(healed)} de salud. ` : ''}La tertulia sigue.`, 3.6);
+  updateHUD();
+  return true;
+}
+function sleepAtHome() {
+  const fade = $('fade'); fade.style.opacity = 1;
+  sfx.pickup();
+  setTimeout(() => {
+    state.time = 8.0; state.health = 100; state.wanted = 0; state.heat = 0;
+    save(); updateHUD();
+    fade.style.opacity = 0;
+    toast('🛏 Has dormido en tu casa de la calle Virgen del Campo. Partida guardada, salud a tope y mañana en Calanda ☀️', 4.6);
+  }, 650);
+  return true;
+}
+
+
 // Vehículos extra: autobús con parada, tractores de huerta, camiones y bicis/motos
 function makeBike(color, moto = false) {
   const g = new THREE.Group();
@@ -2635,13 +3461,14 @@ function makeBike(color, moto = false) {
   return { group: g, wheels, frontPivots, headMat, tailMat, beacon: null, headlight, L: 2.2, W: 0.7 };
 }
 function addBike(x, z, heading, opts = {}) {
-  const b = makeBike(opts.color || pick([0xb23a48, 0x2471a3, 0x2a7f62, 0xe67e22]), !!opts.moto);
+  opts.color = opts.color || pick([0xb23a48, 0x2471a3, 0x2a7f62, 0xe67e22]);
+  const b = makeBike(opts.color, !!opts.moto);
   b.group.position.set(x, groundHeight(x, z), z);
   b.group.rotation.y = heading;
   scene.add(b.group);
   const bike = { ...b, x, z, heading, speed: 0, vx: 0, vz: 0, steer: 0, health: 100,
     route: opts.route ?? -1, wp: opts.wp || 0, driver: opts.route !== undefined,
-    police: false, honkCd: 0, bike: true, moto: !!opts.moto };
+    police: false, honkCd: 0, bike: true, moto: !!opts.moto, color: opts.color || 0xb23a48 };
   if (bike.driver) { // conductor visible en las motos de tráfico
     const rider = makePerson({ shirt: pick([0x33415c, 0xb23a48, 0xe9c46a]), pants: 0x2c3e63, hat: 0xe63946 });
     rider.group.position.set(0, 0.62, -0.25);
@@ -3210,7 +4037,9 @@ function renderProgress() {
     `<div class="row"><span>🎣 Peces pescados</span><span class="st">${state.fishCaught}</span></div>` +
     `<div class="row"><span>🥁 Redobles en la plaza</span><span class="st">${state.drumPlays}</span></div>` +
     `<div class="row"><span>🎯 Petancas ganadas</span><span class="st">${state.petancaWins}</span></div>` +
-    `<div class="row"><span>🏁 Carreras tranquilas</span><span class="st">${state.racesDone}</span></div>`;
+    `<div class="row"><span>🏁 Carreras tranquilas</span><span class="st">${state.racesDone}</span></div>` +
+    `<div class="row"><span>⛏️ Visitas al Museo Minero de Andorra</span><span class="st">${state.museumVisits}</span></div>` +
+    `<div class="row"><span>🎬 Cine del Centro Buñuel</span><span class="st">${state.cinemaSeen ? '✅ vista' : '·'}</span></div>`;
 }
 function showPauseSection(which) {
   $('pause-menu').classList.toggle('hidden', which !== 'menu');
@@ -3468,7 +4297,9 @@ function calibratePress() {
   }
 }
 function contextAction() {
-  if (state.inCar) return { label: 'Salir del coche', run: () => exitCar() };
+  if (state.inCar) return state.inCar.boat
+    ? { label: 'Desembarcar / bajar de la barca 🛶 (F: pescar desde la barca)', run: () => exitCar() }
+    : { label: 'Salir del coche', run: () => exitCar() };
   const px = playerState.x, pz = playerState.z, step = currentStep();
   // 1 · Misión y trabajo
   if (step && step.calibrate && dist2d(px, pz, CALANDINA.line.x, CALANDINA.line.z) < 11)
@@ -3488,6 +4319,17 @@ function contextAction() {
   for (const kebab of kebabs)
     if (dist2d(px, pz, kebab.counter.x, kebab.counter.z) < 4.4)
       return { label: `Comprar kebab en ${kebab.name} (${kebab.price} €, +salud)`, run: () => buyKebab(kebab) };
+  if (dist2d(px, pz, ANDORRA.museum.door.x, ANDORRA.museum.door.z) < 6)
+    return { label: state.museumVisits ? 'Visita guiada al Museo Minero MWINAS ⛏️' : 'Visita guiada al Museo Minero MWINAS ⛏️ (primera vez: +40 €)', run: visitMuseum };
+  // 1b2 · Interiores: cine, bar y casa de Bernat
+  if (dist2d(px, pz, -84, -20) < 7.5 && interiorAt(px, pz, 1)?.name === 'cbc')
+    return { label: state.cinemaSeen ? 'Sentarse a ver la escena surrealista 🎬' : 'Sentarse a ver la escena surrealista 🎬 (primera vez: +30 €)', run: watchCinema };
+  if (dist2d(px, pz, -24, 40.2) < 4.6 && interiorAt(px, pz, 1)?.name === 'bar')
+    return { label: 'Pedir café y bocadillo en la barra ☕ (4 €, +salud)', run: buyCoffee };
+  if (dist2d(px, pz, BERNAT_HOUSE.cx - 6.2, BERNAT_HOUSE.cz - 4.2) < 5 && interiorAt(px, pz, 1)?.name === 'casa-bernat')
+    return { label: 'Dormir en tu cama 🛏 (guardar partida y amanecer)', run: sleepAtHome };
+  if (boat && dist2d(px, pz, boat.x, boat.z) < 6.5)
+    return { label: 'Coger la barca de remos 🛶', run: () => enterCar(boat) };
   // 1c · Actividades tranquilas de mundo libre
   if (fishing.phase !== 'idle')
     return { label: fishing.phase === 'bite' ? '🎣 ¡Tira de la caña!' : '🎣 Esperando a que pique…', run: fishingPress };
@@ -3552,7 +4394,7 @@ function contextAction() {
   if (talker) return {
     label: talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
     run: () => {
-      shout(talker, talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? '¡A trabajar!' : talker.isWorker ? '¡Ojo con la carretilla!' : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
+      shout(talker, talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? '¡A trabajar!' : talker.isWorker ? '¡Ojo con la carretilla!' : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
       sfx.shout();
     },
   };
@@ -3627,7 +4469,7 @@ function enterCar(car) {
   player.group.visible = false;
   sfx.door();
   camYaw = car.heading + Math.PI;
-  toast(car.police ? '🚔 Patrulla robada · G sirena · E salir' : car.bike ? (car.moto ? '🏍 Moto · E bajar · Q radio' : '🚲 Bici · pedalea con W · E bajar') : car.isBus ? '🚌 Autobús de Calanda · E bajar · Q radio' : '🚗 Conduciendo · E para salir · Espacio derrape · H claxon · Q radio', 3);
+  toast(car.boat ? '🛶 Remando por el embalse · E desembarcar · F pescar desde la barca' : car.police ? '🚔 Patrulla robada · G sirena · E salir' : car.bike ? (car.moto ? '🏍 Moto · E bajar · Q radio' : '🚲 Bici · pedalea con W · E bajar') : car.isBus ? '🚌 Autobús de Calanda · E bajar · Q radio' : '🚗 Conduciendo · E para salir · Espacio derrape · H claxon · Q radio', 3);
   updateHUD();
 }
 function toggleSiren() {
@@ -3638,6 +4480,12 @@ function toggleSiren() {
 }
 // Puñetazo a pie (F, clic corto o botón 👊): comedia, sin sangre
 function punch() {
+  if (state.inCar && state.inCar.boat && state.playing && !state.paused && !introActive()) {
+    initAudio();
+    if (fishing.phase === 'idle') fishing.spot = { x: state.inCar.x, z: state.inCar.z, name: 'barca' };
+    fishingPress(); // pescar desde la barca con F / 👊
+    return;
+  }
   if (!state.playing || state.paused || state.inCar || state.punchCd > 0 || introActive()) return;
   initAudio();
   state.punchCd = 0.42; state.punchT = 0.3;
@@ -3722,12 +4570,18 @@ function exitCar(force = false) {
   const side = car.heading + Math.PI / 2;
   playerState.x = car.x + Math.sin(side) * 2.4;
   playerState.z = car.z + Math.cos(side) * 2.4;
-  playerState.y = groundHeight(playerState.x, playerState.z);
+  playerState.y = deepWater(playerState.x, playerState.z) ? -0.72 : groundHeight(playerState.x, playerState.z);
   playerState.heading = car.heading;
   state.inCar = null;
   player.group.visible = true;
   car.speed = 0;
   sfx.door();
+  if (!force && !car.police && !car.boat && typeof inGarage === 'function' && inGarage(car.x, car.z)) {
+    try { localStorage.setItem(GARAGE_KEY, JSON.stringify(
+      { color: car.color, van: !!car.van, tractor: !!car.tractor, bike: !!car.bike, moto: !!car.moto })); } catch (e) {}
+    car.owned = true; car.fromGarage = true;
+    toast('🚗 Coche guardado en tu garaje de la calle Virgen del Campo: seguirá aquí la próxima vez.', 4);
+  }
   updateHUD();
 }
 function honk() {
@@ -3769,7 +4623,7 @@ function resetProgress() {
   state.mission = 0; state.step = 0; state.collected = 0; state.missionTimer = -1;
   state.job = null; state.jobCd = 0; state.calibCd = 0;
   state.eyes = new Set(); state.photos = new Set(); state.playTime = 0;
-  state.fishCaught = 0; state.drumPlays = 0; state.petancaWins = 0; state.racesDone = 0;
+  state.fishCaught = 0; state.drumPlays = 0; state.petancaWins = 0; state.racesDone = 0; state.museumVisits = 0; state.cinemaSeen = false;
   if (typeof syncEyes === 'function') syncEyes();
   state.dialogQueue = []; state.dialogT = 0; state.lastDialog = null; state.dialogForce = false; state.missionBoxOpen = false;
   $('dialog').classList.add('hidden'); $('choice').classList.add('hidden');
@@ -3833,7 +4687,7 @@ function finishIntro() {
   save();
   mohamed.tx = -34; mohamed.tz = -4; mohamed.wait = 0; mohamed.greetCd = 25;
   showDialog([['Mohamed', 'Gracias, amigo.']], { force: true });
-  showDialog([['Buñuel City', 'Mundo libre: pasea, pesca, toca el tambor, busca los 30 ojos de Buñuel 👁 o haz lo que quieras. Las misiones de la historia son secundarias y sin prisas: el objetivo va oculto y lo ves con 📜 o la tecla J.']]);
+  showDialog([['Buñuel City', 'Mundo libre: pasea, pesca, toca el tambor, busca los 33 ojos de Buñuel 👁 o haz lo que quieras. Las misiones de la historia son secundarias y sin prisas: el objetivo va oculto y lo ves con 📜 o la tecla J.']]);
   startMission(0); // la historia queda en segundo plano
 }
 function syncMohamed(sp, dt, t) {
@@ -3946,6 +4800,10 @@ function collideCircle(pos, radius) {
   pos.z = clamp(pos.z, WORLD.minZ, WORLD.maxZ);
   return hit;
 }
+const deepWater = (x, z) => { // embalse: aquí se nada (sin ahogarse, de comedia)
+  const ex = (x - 28) / 146, ez = (z - 452) / 96;
+  return ex * ex + ez * ez < 0.62;
+};
 const inWater = (x, z) => {
   if (dist2d(x, z, 28, 452) < 105) return true;
   if (x > 262 && x < 322 && z > -420 && z < 330 && !(x > 238 && x < 332 && Math.abs(z - (86 - (x - 240) * 0.174)) < 8)) return true;
@@ -3954,6 +4812,7 @@ const inWater = (x, z) => {
 let stepSoundT = 0;
 function updatePlayer(dt, t) {
   const iv = inputVector();
+  const swimming = deepWater(playerState.x, playerState.z);
   const maxSpeed = running() ? 8.6 : 4.6;
   let moving = 0;
   if (iv.mag > 0.08) {
@@ -3963,7 +4822,7 @@ function updatePlayer(dt, t) {
     let mz = fwdZ * -iv.y + rightZ * iv.x;
     const md = Math.hypot(mx, mz) || 1; mx /= md; mz /= md;
     playerState.heading = angLerp(playerState.heading, Math.atan2(mx, mz), clamp(dt * 11, 0, 1));
-    const sp = maxSpeed * iv.mag * (inWater(playerState.x, playerState.z) ? 0.45 : 1);
+    const sp = maxSpeed * iv.mag * (swimming ? 0.42 : inWater(playerState.x, playerState.z) ? 0.45 : 1);
     playerState.x += mx * sp * dt;
     playerState.z += mz * sp * dt;
     moving = sp;
@@ -3972,11 +4831,22 @@ function updatePlayer(dt, t) {
   }
   collideCircle(playerState, 0.55);
   const gy = groundHeight(playerState.x, playerState.z);
-  if ((keys.Space || touchBtn.jump) && playerState.grounded && !state.inCar) {
+  if (swimming) { // nadando: cuerpo sumergido, brazada y salpicaduras
+    playerState.y = -0.72 + Math.sin(t * 2.6) * 0.09;
+    playerState.vy = 0; playerState.grounded = false;
+    if (moving > 0.4 && Math.random() < dt * 14)
+      spawnPuff(playerState.x, 0.55, playerState.z, 0xbfe2f2, 2, 0.6, 0.8, 1.2, 0.7);
+    if (!playerState.swimToast) {
+      playerState.swimToast = true;
+      toast('🏊 Nadando en el embalse. Sin ahogarse: esto es Buñuel City.', 3);
+    }
+  } else playerState.swimToast = false;
+  if (!swimming && (keys.Space || touchBtn.jump) && playerState.grounded && !state.inCar) {
     playerState.vy = 7.6; playerState.grounded = false; sfx.jump();
     keys.Space = false; touchBtn.jump = false;
   }
-  if (!playerState.grounded || playerState.y > gy) {
+  if (swimming) { /* la flotación manda */ }
+  else if (!playerState.grounded || playerState.y > gy) {
     playerState.vy -= 22 * dt;
     playerState.y += playerState.vy * dt;
     if (playerState.y <= gy) { playerState.y = gy; playerState.vy = 0; playerState.grounded = true; }
@@ -3986,8 +4856,15 @@ function updatePlayer(dt, t) {
     spawnPuff(playerState.x, playerState.y + 0.25, playerState.z, 0xbfe2f2, 2, 0.55, 0.7, 1.1, 0.5); // salpicaduras al vadear
   player.group.position.set(playerState.x, playerState.y, playerState.z);
   player.group.rotation.y = playerState.heading;
-  animatePerson(player, playerState.grounded ? moving : 2.5, dt, t);
-  if (!playerState.grounded) { player.legL.rotation.x = 0.65; player.legR.rotation.x = -0.4; player.armL.rotation.x = -2.4; player.armR.rotation.x = -2.4; }
+  animatePerson(player, swimming ? moving * 1.6 : playerState.grounded ? moving : 2.5, dt, t);
+  if (swimming) { // brazada de crol y patada, cuerpo casi horizontal
+    player.hips.rotation.x = 0.92;
+    player.armL.rotation.x = Math.sin(t * 5.2) * 2.6;
+    player.armR.rotation.x = Math.sin(t * 5.2 + Math.PI) * 2.6;
+    player.legL.rotation.x = Math.sin(t * 8) * 0.55;
+    player.legR.rotation.x = Math.sin(t * 8 + Math.PI) * 0.55;
+  } else player.hips.rotation.x = 0;
+  if (!swimming && !playerState.grounded) { player.legL.rotation.x = 0.65; player.legR.rotation.x = -0.4; player.armL.rotation.x = -2.4; player.armR.rotation.x = -2.4; }
   state.punchCd = Math.max(0, state.punchCd - dt);
   if (state.punchT > 0) {
     state.punchT -= dt;
@@ -4013,7 +4890,7 @@ function updatePlayer(dt, t) {
   else prompt.classList.add('hidden');
 }
 function syncCarMesh(car, dt) {
-  const y = groundHeight(car.x, car.z);
+  const y = car.boat ? 0.32 + Math.sin(performance.now() / 1000 * 1.7) * 0.05 : groundHeight(car.x, car.z);
   car.group.position.set(car.x, y, car.z);
   car.group.rotation.y = car.heading;
   car.group.rotation.z = lerp(car.group.rotation.z, -car.steer * clamp(Math.abs(car.speed) / 34, 0, 1) * 0.16, dt * 6);
@@ -4023,13 +4900,13 @@ function syncCarMesh(car, dt) {
   if (car.health < 45 && Math.random() < dt * (car.health < 20 ? 22 : 9))
     spawnPuff(car.x + Math.sin(car.heading) * 2, y + 1.35, car.z + Math.cos(car.heading) * 2, car.health < 20 ? 0x3c4148 : 0x8a929c, 1, 0.8, 1.9, 1.5, 0.25);
 }
-function updateDriving(dt) {
+function updateDriving(dt, t = performance.now() / 1000) {
   const car = state.inCar;
   const iv = inputVector();
   const throttle = -iv.y;
   const steerInput = -iv.x;
-  const maxF = car.bike ? (car.moto ? 25 : 13.5) : car.isBus || car.isTruck ? 28 : 38, maxR = car.bike ? 4 : 11;
-  if (throttle > 0.05) car.speed += (car.bike && !car.moto ? 8.5 : 17) * throttle * dt * (1 - clamp(car.speed / maxF, 0, 1) * 0.75);
+  const maxF = car.boat ? 7.5 : car.bike ? (car.moto ? 25 : 13.5) : car.isBus || car.isTruck ? 28 : 38, maxR = car.boat ? 2.5 : car.bike ? 4 : 11;
+  if (throttle > 0.05) car.speed += (car.boat ? 4.2 : car.bike && !car.moto ? 8.5 : 17) * throttle * dt * (1 - clamp(car.speed / maxF, 0, 1) * 0.75);
   else if (throttle < -0.05) {
     if (car.speed > 0.6) car.speed -= 30 * dt;
     else car.speed = Math.max(car.speed + 11 * throttle * dt, -maxR);
@@ -4048,7 +4925,23 @@ function updateDriving(dt) {
   car.vx = lerp(car.vx, fx * car.speed, clamp(dt * grip, 0, 1));
   car.vz = lerp(car.vz, fz * car.speed, clamp(dt * grip, 0, 1));
   car.x += car.vx * dt; car.z += car.vz * dt;
-  const hitWall = collideCircle(car, 1.85);
+  if (car.boat) { // la barca se queda en el embalse, con estela y remos
+    const ex = (car.x - 28) / 138, ez = (car.z - 452) / 88, e2 = ex * ex + ez * ez;
+    if (e2 > 1) {
+      const k = 1 / Math.sqrt(e2);
+      car.x = 28 + (car.x - 28) * k; car.z = 452 + (car.z - 452) * k;
+      car.speed *= 0.55;
+      if (Math.random() < dt * 2) toast('🛶 La orilla: desembarca con E o sigue remando.', 2);
+    }
+    if (Math.abs(car.speed) > 0.8 && Math.random() < dt * 22) {
+      const bx = car.x - Math.sin(car.heading) * 3.2, bz = car.z - Math.cos(car.heading) * 3.2;
+      spawnPuff(bx, 0.5, bz, 0xeaf6fc, 2, 0.85, 1.3, 0.55, 0.9); // estela
+    }
+    car.oars.forEach((oar, i) => {
+      oar.rotation.x = Math.sin(t * (1.6 + Math.abs(car.speed) * 0.55) + i * 0.2) * clamp(Math.abs(car.speed) / 4, 0, 1) * 0.7;
+    });
+  }
+  const hitWall = car.boat ? false : collideCircle(car, 1.85);
   if (hitWall && Math.abs(car.speed) > 4) {
     const dmg = Math.abs(car.speed) * 0.55;
     car.health = Math.max(0, car.health - dmg);
@@ -4193,7 +5086,9 @@ function updatePeds(dt, t) {
         ? Math.atan2(px - p.x, pz - p.z) : p.kebab.rot;
       p.heading = angLerp(p.heading, targetHeading, dt * 4);
       if (state.playing && !state.inCar && dPlayer < 6.5 && p.greetCd <= 0 && p.scared <= 0) {
-        shout(p, pick(['¡Pasa, amigo!', '¡Kebab, dürüm, falafel!', '¡Recién cortado del rollo!']), 2);
+        shout(p, p.isBarman
+          ? pick(['¡Buenas! ¿Un café? ☕', 'El bocadillo de hoy, de melocotón y jamón.', 'Pasa, pasa, que hay tertulia.'])
+          : pick(['¡Pasa, amigo!', '¡Kebab, dürüm, falafel!', '¡Recién cortado del rollo!']), 2);
         p.greetCd = 18;
       }
       p.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
@@ -4201,6 +5096,13 @@ function updatePeds(dt, t) {
       animatePerson(p, 0, dt, t);
       if (dPlayer < 9) p.armR.rotation.x = -0.7 + Math.sin(t * 3.2) * 0.18; // gesto de «pasa, pasa»
       continue;
+    }
+    if (p.isAndorra && state.playing && dPlayer < 8) {
+      p.chatCd = Math.max(0, (p.chatCd || 0) - dt);
+      if (p.chatCd <= 0 && p.scared <= 0) {
+        shout(p, pick(ANDORRA_LINES), 2.2);
+        p.chatCd = rand(14, 26);
+      }
     }
     if (p.isAlcaniz && state.playing && dPlayer < 8) {
       p.chatCd = Math.max(0, (p.chatCd || 0) - dt);
@@ -4436,7 +5338,7 @@ function updateLiving(dt, t) {
   if (fishing.phase !== 'idle') {
     fishing.t += dt;
     player.armR.rotation.x = -0.95 + Math.sin(t * 1.8) * 0.08;
-    if (state.inCar || (fishing.spot && dist2d(px, pz, fishing.spot.x, fishing.spot.z) > 9)) {
+    if ((state.inCar && !state.inCar.boat) || (fishing.spot && !state.inCar && dist2d(px, pz, fishing.spot.x, fishing.spot.z) > 9)) {
       fishing.phase = 'idle'; fishingRod.visible = false;
       toast('🎣 Recoges la caña. El embalse seguirá ahí.', 2.4);
     } else if (fishing.phase === 'waiting' && fishing.t >= fishing.biteAt) {
@@ -4560,7 +5462,7 @@ function updateCamera(dt) {
   }
   const baseDist = [11, 6.5, 19][state.camMode] * (state.inCar ? 1.45 : 1);
   let dist = clamp(baseDist + (camDist - 11) * 0.55, 4.5, 34);
-  if (!state.inCar && kebabAt(playerState.x, playerState.z, 0.4)) dist = Math.min(dist, 5.4); // dentro del kebab, cámara cerca
+  if (!state.inCar && (kebabAt(playerState.x, playerState.z, 0.4) || interiorAt(playerState.x, playerState.z, 0.4))) dist = Math.min(dist, 5.4); // en interiores, cámara cerca
   const cx = focus.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
   const cz = focus.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
   const cy = focus.y + Math.sin(camPitch) * dist + 0.6;
@@ -4653,6 +5555,26 @@ function drawMinimap() {
       mm.fillStyle = '#7a1f2b'; mm.fillText('ALCAÑIZ 🥙', ax, ay + 3);
     }
   }
+  { // Andorra: casco minero, plaza, museo y chimenea en el minimapa
+    mm.fillStyle = '#d9c9a8'; rect(ANDORRA.cx - 78, ANDORRA.cz - 72, ANDORRA.cx + 78, ANDORRA.cz + 78); mm.fill();
+    mm.fillStyle = '#cbb894'; rect(ANDORRA.cx - 44, ANDORRA.cz - 29, ANDORRA.cx + 44, ANDORRA.cz + 29); mm.fill();
+    const [mx2, my2] = toMap(ANDORRA.museum.x, -548);
+    mm.fillStyle = '#2b2f36'; mm.strokeStyle = '#ffd166'; mm.lineWidth = 1.6;
+    mm.beginPath(); mm.arc(mx2, my2, 6, 0, Math.PI * 2); mm.fill(); mm.stroke();
+    mm.font = 'bold 9px Arial'; mm.textAlign = 'center'; mm.fillStyle = '#ffd166';
+    mm.fillText('⛏️', mx2, my2 + 3);
+    mm.fillStyle = 'rgba(120,128,136,0.55)'; rect(-483, -705, -397, -631); mm.fill(); // recinto térmico
+    const [chx2, chy2] = toMap(ANDORRA.chimney.x, ANDORRA.chimney.z);
+    mm.fillStyle = '#8c2f26'; mm.beginPath(); mm.arc(chx2, chy2, 4.5, 0, Math.PI * 2); mm.fill();
+    const [ax2, ay2] = toMap(ANDORRA.cx, ANDORRA.cz - 38);
+    if (ax2 > -50 && ax2 < S + 50 && ay2 > -20 && ay2 < S + 20) {
+      mm.font = 'bold 10px Arial'; mm.textAlign = 'center';
+      mm.fillStyle = 'rgba(255,252,240,.88)';
+      const w = mm.measureText('ANDORRA ⛏️').width;
+      mm.fillRect(ax2 - w / 2 - 3, ay2 - 8, w + 6, 15);
+      mm.fillStyle = '#2b2f36'; mm.fillText('ANDORRA ⛏️', ax2, ay2 + 3);
+    }
+  }
   for (const [x1, z1, x2, z2, w, type] of ROADS) {
     mm.strokeStyle = type === 'track' ? '#b39b6d' : '#e8e2d2';
     mm.lineWidth = Math.max(2, w * scale * 0.8);
@@ -4705,6 +5627,9 @@ const TELEPORT_DESTINATIONS = [
   { name: 'Templo del Pilar', icon: '⛪', x: 146, z: -58, heading: 2.6 },
   { name: 'La Calandina', icon: '🍑', x: 330, z: 365, heading: -Math.PI / 2 },
   { name: 'Alcañiz 🥙', icon: '🥙', x: 800, z: 10, heading: Math.PI },
+  { name: 'Andorra ⛏️', icon: '⛏️', x: -330, z: -600, heading: Math.PI },
+  { name: 'Museo Minero MWINAS', icon: '⛏️', x: -272, z: -560, heading: 0 },
+  { name: 'Casa de Bernat 🏠', icon: '🏠', x: 96, z: 54, heading: Math.PI },
   { name: 'Huerta del Guadalope', icon: '🌳', x: 424, z: 52, heading: -1.25 },
   { name: 'Almazara · aceite', icon: '🫒', x: -150, z: 148, heading: 0 },
   { name: 'Los Arcos', icon: '🌉', x: 196, z: 218, heading: 0.67 },
@@ -4736,6 +5661,11 @@ const MAP_LABELS = [
   { x: -380, z: 130, text: 'N-211', name: 'N-211', ax: -380, az: 108, heading: Math.PI / 2 },
   { x: 430, z: 140, text: 'N-420', name: 'N-420 · a Alcañiz', ax: 430, az: 112, heading: 1.46 },
   { x: -140, z: -330, text: 'A-1407 Andorra', name: 'A-1407 · a Andorra', ax: -122, az: -330, heading: Math.PI },
+  { x: ANDORRA.cx, z: ANDORRA.cz - 30, text: 'ANDORRA ⛏️', name: 'Andorra · plaza e iglesia de la Natividad', ax: -330, az: -600, heading: Math.PI, color: '#2b2f36' },
+  { x: 96, z: 42, text: 'CASA DE BERNAT 🏠', name: 'Casa de Bernat · calle Virgen del Campo', ax: 96, az: 54, heading: Math.PI, color: '#274156' },
+  { x: ANDORRA.museum.x, z: -548, text: 'MUSEO MINERO ⛏️', name: 'Museo Minero MWINAS', ax: -272, az: -560, heading: 0, color: '#2b2f36' },
+  { x: -440, z: -668, text: 'CENTRAL TÉRMICA 🏭', name: 'Central Térmica de Andorra', ax: -388, az: -652, heading: -1.05, color: '#8c2f26' },
+  { x: ANDORRA.ermita.x, z: ANDORRA.ermita.z, text: 'San Macario', name: 'Ermita de San Macario', ax: -252, az: -666, heading: 2.6 },
   { x: 420, z: 380, text: 'A-226 Mas de las Matas', name: 'A-226 · a Mas de las Matas', ax: 424, az: 352, heading: 0.41 },
 ];
 const teleportSel = { hoverLabel: null }; // solo etiquetas: sin destino libre
@@ -4983,7 +5913,17 @@ function drawBigmap() {
     g.font = 'bold 11px Arial'; g.textAlign = 'center'; g.fillStyle = '#ffe9a8';
     g.fillText('🥙', sx(k.cx), sz(k.cz) + 4);
   }
-  g.font = 'bold 15px Arial'; g.textAlign = 'center';
+  // Andorra en el mapa completo: casco, plaza, museo y chimenea
+  g.fillStyle = '#d9c9a8'; g.fillRect(sx(ANDORRA.cx - 82), sz(ANDORRA.cz - 82), sx(ANDORRA.cx + 82) - sx(ANDORRA.cx - 82), sz(ANDORRA.cz + 88) - sz(ANDORRA.cz - 82));
+  g.fillStyle = '#cbb894'; g.fillRect(sx(ANDORRA.cx - 44), sz(ANDORRA.cz - 29), sx(ANDORRA.cx + 44) - sx(ANDORRA.cx - 44), sz(ANDORRA.cz + 29) - sz(ANDORRA.cz - 29));
+  g.strokeStyle = '#2b2f36'; g.lineWidth = 2.5;
+  g.strokeRect(sx(ANDORRA.cx - 82), sz(ANDORRA.cz - 82), sx(ANDORRA.cx + 82) - sx(ANDORRA.cx - 82), sz(ANDORRA.cz + 88) - sz(ANDORRA.cz - 82));
+  g.fillStyle = '#2b2f36'; g.strokeStyle = '#ffd166'; g.lineWidth = 2;
+  g.beginPath(); g.arc(sx(ANDORRA.museum.x), sz(-548), 8, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.font = 'bold 11px Arial'; g.textAlign = 'center'; g.fillStyle = '#ffd166';
+  g.fillText('⛏️', sx(ANDORRA.museum.x), sz(-548) + 4);
+  g.fillStyle = 'rgba(120,128,136,0.6)'; g.fillRect(sx(-483), sz(-705), sx(-397) - sx(-483), sz(-631) - sz(-705)); // central térmica
+  g.fillStyle = '#8c2f26'; g.beginPath(); g.arc(sx(ANDORRA.chimney.x), sz(ANDORRA.chimney.z), 6, 0, Math.PI * 2); g.fill();
   g.font = 'bold 15px Arial'; g.textAlign = 'center';
   const label = (x, z, txt, color = '#2c2416') => { g.fillStyle = 'rgba(255,252,240,.78)'; const w = g.measureText(txt).width; g.fillRect(sx(x) - w / 2 - 4, sz(z) - 12, w + 8, 19); g.fillStyle = color; g.fillText(txt, sx(x), sz(z) + 3); };
   // Etiquetas tocables: se resaltan al pasar el ratón/dedo por encima y al
@@ -5027,6 +5967,7 @@ function startGame(continueSave) {
       state.playTime = s.playTime || 0;
       state.fishCaught = s.fishCaught || 0; state.drumPlays = s.drumPlays || 0;
       state.petancaWins = s.petancaWins || 0; state.racesDone = s.racesDone || 0;
+      state.museumVisits = s.museumVisits || 0; state.cinemaSeen = !!s.cinemaSeen; // guardados antiguos: a cero
     }
   } else state.mohamedDone = false;
   state.playing = true;
@@ -5084,7 +6025,7 @@ function animate(now) {
     updateAmbientFx(dt);
     updatePolice(dt, t);
     updateCalandina(dt, t);
-    updateKebabs(dt, t);
+    updateKebabs(dt, t); updateAndorra(dt, t); updateInteriors(dt, t);
     updateMissions(dt);
     updateZoneAndPoi();
     if (state.health < 100 && state.wanted === 0 && !introActive()) state.health = Math.min(100, state.health + dt * 0.55);
@@ -5098,7 +6039,7 @@ function animate(now) {
     const a = t * 0.07;
     camera.position.set(Math.sin(a) * 85, 34 + Math.sin(t * 0.16) * 6, 10 + Math.cos(a) * 85);
     camera.lookAt(0, 7, -8);
-    updateTraffic(dt); updatePeds(dt, t); updateLiving(dt, t); updateCalandina(dt, t); updateKebabs(dt, t);
+    updateTraffic(dt); updatePeds(dt, t); updateLiving(dt, t); updateCalandina(dt, t); updateKebabs(dt, t); updateAndorra(dt, t); updateInteriors(dt, t);
   }
   if (marker.visible) {
     ringM.scale.setScalar(1 + Math.sin(t * 4) * 0.13);
@@ -5129,8 +6070,10 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   contextAction, interact, collectMissionPickup, currentStep, startMission, completeStep, updateMissions,
   minimapDelta, drawMinimap, drawBigmap, setCamYaw: v => { camYaw = v; }, get camYaw() { return camYaw; },
   TELEPORT_DESTINATIONS, MAP_LABELS, bigmapLabelAt, teleportSel, teleportTo, ALCANIZ, kebabs, inKebab, kebabAt, buyKebab, updateKebabs,
+  ANDORRA, ANDORRA_LINES, updateAndorra, visitMuseum, interiors, interiorAt, BERNAT_HOUSE, inGarage,
+  watchCinema, buyCoffee, sleepAtHome, updateInteriors, drawCinema, get boat() { return boat; }, BOAT_HOME, get mineCart() { return mineCart; }, get mineWheel() { return mineWheel; },
   findSafeTeleport, isSafeTeleportPoint, teleportInWater, teleportPlaceName,
-  bigmapToWorld, toggleBigmap, teleportBlockedReason, inWater, policeCars,
+  bigmapToWorld, toggleBigmap, teleportBlockedReason, inWater, deepWater, policeCars,
   EYES, eyeObjs, syncEyes, collectEye, updateEyes, PHOTO_SPOTS, FISH_SPOTS, fishing, fishingPress,
   playDrum, takePhoto, playPetanca, startRace, RACE, DRUM_SPOT, PETANCA,
   toggleMissionBox, objectiveToast, renderProgress, showPauseSection, togglePause,

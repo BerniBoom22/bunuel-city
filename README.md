@@ -66,13 +66,14 @@ ningún delito se activa por accidente al pasar.
 
 Abre el mapa completo con `Tab` o el botón 🗺. El teletransporte es
 **solo mediante etiquetas**: las **etiquetas y puntos de lugar** del mapa
-(Plaza de España, Centro Buñuel, La Calandina, Alcañiz 🥙, el embalse…)
+(Plaza de España, Centro Buñuel, La Calandina, Alcañiz 🥙, Andorra ⛏️, su central térmica, tu casa, el embalse…)
 son tocables, con zona de toque generosa y resaltado al pasar por encima, y
 **tocar una etiqueta te teletransporta directamente a ese lugar**. Tocar
 cualquier otro punto del mapa ya no hace nada. También hay **botones de
 destino rápido** que van directos: Plaza de España, Centro Buñuel, Templo
 del Pilar, La Calandina, Alcañiz 🥙, huerta, almazara, Los Arcos, Puente
-Nuevo, orilla del embalse, Desierto, plaza de toros y Monte Calvario.
+Nuevo, orilla del embalse, Desierto, plaza de toros, Monte Calvario,
+Andorra ⛏️, Museo Minero MWINAS y tu casa 🏠.
 
 Cada etiqueta tiene su **spawnpoint revisado en un buen sitio** y llegas
 **mirando al lugar**: en la plaza frente a la iglesia, en la puerta de La
@@ -99,6 +100,51 @@ con el botón de **Acción/E junto al mostrador**, compras un kebab por
 **6 €** que recupera salud (y te lo comes con el dürüm en la mano). Aparece
 en el minimapa, en el mapa completo con su etiqueta **ALCAÑIZ 🥙** de
 teletransporte, como zona al entrar y con su cartel de punto de interés.
+
+### Andorra (Teruel) ⛏️ y su central térmica 🏭
+
+Al noroeste, siguiendo la **A-1407** (señales «Andorra»/«Calanda» y tráfico
+que va y viene), está **Andorra de Teruel, no del país**: plaza con
+ayuntamiento e **iglesia de la Natividad** con su torre, calles con casas y
+bares con terraza, tienda, panadería, arco de bienvenida, vecinos con
+rutinas que hablan de tambores y de la mina, luces de Navidad y la **ermita
+de San Macario** en alto. El **Museo Minero MWINAS** tiene castillete con
+polea girando y una **vagoneta de carbón** que va y viene por los raíles;
+con Acción en su puerta haces la **visita guiada** (+40 € la primera vez).
+
+Y sí, está la **Central Térmica de Andorra** como complejo visitable a pie
+y en coche: puerta con rótulo, valla perimetral, **nave de turbinas hueca**
+con su turbina dentro, torres de refrigeración con vapor, silos, **parque
+de carbón** con montañas negras y **cintas transportadoras** con trozos de
+carbón subiendo, y la **chimenea altísima** icónica visible desde lejos.
+Un cartel recuerda que en la realidad fue demolida en 2022: aquí sigue en
+pie, guiño nostálgico. Andorra y la central tienen zona al entrar, POI,
+minimapa/mapa y etiquetas de teletransporte **ANDORRA ⛏️** y
+**CENTRAL TÉRMICA 🏭**, más foto en mirador.
+
+### Interiores visitables 🚪 y tu casa 🏠
+
+Se puede **entrar caminando** (puerta abierta, tejado que se oculta y
+cámara cercana) en: la **iglesia de Nuestra Señora de la Esperanza** (nave
+con bancos, altar y retablo dorado, vidrieras de colores, órgano en el
+coro y campana suave al entrar), el **Centro Buñuel Calanda** (sala de
+cine con pantalla animada por código —el ojo de Buñuel, la luna y los
+tambores—, butacas y carteles; sentarse con Acción da +30 € la primera
+vez), el **bar de la Plaza de España** (barra, mesas, camarero y tertulia;
+café y bocadillo por 4 € que recupera salud) y **tu casa en la calle
+Virgen del Campo** de Calanda, con su rótulo de calle: salón con sofá,
+tele con BernatCloud/Jellyfin, cocina, rack de servidores y cama para
+**dormir con Acción** (guardas partida, amaneces a las 8:00 con la salud a
+tope y sin estrellas). Junto a la casa, el **garaje**: el coche o bici que
+dejes dentro queda **guardado entre sesiones**.
+
+### Nadar y barca en el embalse 🏊🛶
+
+En el agua profunda del embalse el personaje **nada** (brazada de crol,
+salpicaduras, más lento y sin ahogarse nunca; en los ríos, vadeo como
+siempre). En el embarcadero hay una **barca de remos**: cógela con Acción
+y rema por el embalse con estela y remos animados, desembarca con Acción
+en la orilla y **pesca desde la barca con F**.
 
 ## Escena inicial: Mohamed 🚬
 
@@ -148,17 +194,17 @@ solo dan un **bonus de rapidez** si llegas antes de que se agoten.
 - **Actividades tranquilas** con el botón de Acción/E: **pescar** en la
   orilla o la presa del embalse (espera a que pique y tira en el momento
   justo), **tocar el tambor** en la plaza (los vecinos se acercan),
-  **fotos en 6 miradores** (+25 € la primera vez), **petanca** con los
+  **fotos en 8 miradores** (+25 € la primera vez), **petanca** con los
   abuelos en la Plaza de la Hoya y **carrera tranquila** por 5 aros verdes,
   sin fallar nunca.
 
-### Coleccionables: los 30 ojos de Buñuel 👁
+### Coleccionables: los 33 ojos de Buñuel 👁
 
 Escondidos por lugares emblemáticos (plaza, CBC, Pilar, castillo, huerta,
 almazara, Los Arcos, embalse, Desierto, La Calandina, Alcañiz y sus kebabs…)
-hay **30 ojos de Buñuel** flotando y girando, guiño a «Un perro andaluz». Se
+hay **33 ojos de Buñuel** (3 nuevos en Andorra: plaza, museo y ermita; quien tuviera 30/30 pasa a 30/33 sin perder su recompensa) flotando y girando, guiño a «Un perro andaluz». Se
 recogen **pasando por encima**, a pie o en vehículo; el contador 👁 va en el
-HUD, se guarda en `localStorage` y al completar los 30 hay recompensa de
+HUD, se guarda en `localStorage` y al completar los 33 hay recompensa de
 500 €. El progreso por zonas se ve en el menú de pausa.
 
 ### Menú de pausa y progreso ⏸
@@ -287,11 +333,13 @@ README.md    Este archivo
 
 ## Hoja de ruta
 
-- [ ] Interior visitable del Centro Buñuel con minijuego surrealista.
+- [x] Interiores visitables: iglesia, Centro Buñuel (cine), bar y casa de Bernat con garaje.
+- [x] Andorra (Teruel) con Museo Minero y central térmica visitable.
+- [ ] Minijuego surrealista dentro del Centro Buñuel.
 - [ ] Semana Santa: procesión y rompida multitudinaria en la plaza.
-- [ ] Barcas en el embalse.
+- [x] Nadar y barca de remos en el embalse (con pesca desde la barca).
 - [ ] Más vehículos: cosechadora.
-- [ ] Recados entre pueblos (Andorra y Mas de las Matas; Alcañiz ya está, con sus kebabs).
+- [ ] Recados entre pueblos (Mas de las Matas; Alcañiz y Andorra ya están).
 
 ## Licencia
 
