@@ -19,8 +19,9 @@ ni assets de ninguna saga comercial.
 > Cultura (antiguo convento de Capuchinos), la plaza de toros, el Monte
 > Calvario, los ríos Guadalope y Guadalopillo con su huerta, el acueducto de
 > Los Arcos, el Puente Nuevo, las carreteras N-211/N-420, la A-226 a Mas de
-> las Matas y la A-1407 a Andorra, el embalse al sur entre sierras y el pinar
-> del Desierto de Calanda con su convento al noroeste.
+> las Matas y la A-1407 a Andorra, el embalse al sur entre sierras, el pinar
+> del Desierto de Calanda con su convento al noroeste y, al sureste junto a
+> la A-226, el mega complejo agroindustrial de La Calandina.
 
 La versión clásica 2D cenital, «Buñuel City Classic», vive en su propio
 repositorio: https://berniboom22.github.io/bunuel-city-classic/
@@ -42,9 +43,8 @@ python3 -m http.server 8000
 | Ratón (arrastrar) | Girar cámara · rueda: zoom |
 | `Shift` | Correr |
 | `Espacio` | Saltar · freno de mano / derrape |
-| `E` | Entrar/salir del coche (también robarlo, ocupado o patrulla) · interactuar |
+| `E` / botón ✋ | **Acción contextual única**: recoger objetos y cajas, hablar, usar la calibradora, entrar/salir y robar coches, carterismo (solo por la espalda), atracar la tienda (solo por su lateral), tienda, repartos y turnos. El aviso en pantalla dice siempre qué hará |
 | `F` / clic corto | Puñetazo a pie (vecinos, guardias, mobiliario) |
-| `R` | Carterismo por la espalda · atracar la tienda |
 | `G` | Sirena (en una patrulla robada) |
 | `H` | Claxon (los peatones se apartan) |
 | `C` | Cambiar distancia de cámara |
@@ -52,8 +52,13 @@ python3 -m http.server 8000
 | `P` / `Esc` | Pausa |
 | `M` | Silencio |
 
-En móvil: joystick virtual, botones en pantalla (incluido 👊) y arrastrar
-para la cámara; robar coches con el botón `E`.
+En móvil: joystick virtual, un **botón grande ✋ de Acción contextual** (el
+aviso en pantalla dice qué hará en cada sitio: recoger, hablar, calibrar,
+robar…) y arrastrar para la cámara. Separados quedan solo el puñetazo 👊,
+saltar/derrapar, correr y el claxon. Prioridad del contexto: misión →
+coche → robo → servicios/recoger/hablar; el carterismo exige estar a la
+espalda de la víctima y el atraco, en el lateral de la tienda, así que
+ningún delito se activa por accidente al pasar.
 
 ## Escena inicial: Mohamed 🚬
 
@@ -74,7 +79,7 @@ dos opciones (botones, teclas `1`/`2` o flechas + `Enter`):
 La escena solo ocurre al empezar de cero (o al reiniciar la historia): si
 cargas una partida guardada en la que ya le diste el cigarro, no se repite.
 
-## La historia: 9 misiones por los típicos de Calanda
+## La historia: 10 misiones por los típicos de Calanda
 
 Con **Buñuel como hilo conductor**, la cadena de misiones recorre la historia
 y los típicos del pueblo, con diálogos, marcadores 3D y en el minimapa,
@@ -95,10 +100,31 @@ recompensas en euros y guardado de progreso en `localStorage`:
 8. **Memoria de 1938** — flores para el memorial de la Guerra Civil, con
    respeto.
 9. **Del Desierto al embalse** — gran ruta final en coche.
+10. **La Calandina: turno de melocotón** — en el mega complejo agroindustrial
+    junto a la A-226: recoge 6 cajas en la huerta, pasa por la báscula,
+    descarga en el muelle, calibra melocotones en la línea (Acción/E cuando
+    crucen la zona verde), carga el camión frigorífico en expediciones y
+    escolta la salida hacia Alcañiz contra reloj.
 
 Al terminar, el mundo queda libre: recoge melocotones en la huerta, reparte
-aceite desde la almazara o melocotones desde la cooperativa, coge cualquier
-coche (también tractores y furgonetas) y haz un poco de todo.
+aceite desde la almazara o melocotones desde la cooperativa, haz **turnos
+repetibles en La Calandina** (palet del almacén al muelle, +60 €, hablando
+con el encargado en la oficina), coge cualquier coche (también tractores y
+furgonetas) y haz un poco de todo.
+
+### La Calandina 🏭🍑
+
+Al sureste del pueblo, junto a la A-226, está el mega complejo de la
+cooperativa: explanada asfaltada vallada con puerta y arco de bienvenida,
+nave principal enorme con rótulo y seis muelles, cámaras frigoríficas, nave
+de expediciones, oficinas, silos, báscula de camiones con display, nave
+abierta con la **línea de calibrado** (tolva, cinta con rodillos y
+melocotones en movimiento, calibradora y salidas por calibre 18-20/21-23/
+24-26/27+), palets y cajas apiladas, contenedores, farolas industriales,
+**carretillas elevadoras** trabajando en ruta, camiones frigoríficos en los
+muelles y uno que entra, pesa, carga y sale en bucle, y trabajadores con
+chaleco reflectante. Aparece en el minimapa, en el mapa completo, como zona
+al entrar y con su cartel de punto de interés.
 
 ## La ciudad sin ley: libertad delictiva 🚔
 
@@ -111,8 +137,9 @@ ni gore, todo de comedia; los vecinos se tambalean, gritan «¡Eh!» y huyen):
   sale asustado gritando «¡Mi coche!» y salta la alarma con intermitentes).
 - **Robar la patrulla** aparcada junto a la plaza (o una en persecución):
   2 estrellas y sirena propia con `G`.
-- **Carterismo** con `R` por la espalda (si te pillan, grito y estrellas) y
-  **atraco a la tienda** con `R` junto a ella: alarma, botín y 2 estrellas.
+- **Carterismo** con el botón de Acción/E por la espalda (si te pillan,
+  grito y estrellas) y **atraco a la tienda** con Acción/E en su lateral:
+  alarma, botín y 2 estrellas. (`R` sigue valiendo como alias en teclado.)
 - **Vandalismo**: romper contenedores, cajas, conos y farolas a puñetazos o
   con el coche (se caen y reaparecen al rato).
 - **Atropellos, choques y conducción temeraria** cerca de vecinos también
@@ -140,8 +167,11 @@ reapareces en la Plaza de España.
   suave y efectos (motor, claxon, sirenas, recogidas; el tambor solo suena
   en la misión de la Rompida), activables y desactivables con el botón
   🔊/🔇 o la tecla `M` (el estado se recuerda).
-- **HUD moderno**: minimapa circular con norte y marcadores, zona actual,
-  salud, dinero, reloj, estrellas, velocidad, carteles de 20 lugares
+- **HUD moderno**: minimapa circular **giratorio estilo GTA** (el mundo rota
+  con la cámara, el jugador siempre mira hacia arriba, con cono de visión y
+  la N orbitando por el borde; el mapa completo de `Tab` sigue fijo con el
+  norte arriba), zona actual,
+  salud, dinero, reloj, estrellas, velocidad, carteles de 21 lugares
   históricos y mapa completo con rótulos.
 - **Rendimiento**: instancing para árboles, ventanas, farolas y marcas
   viales; niebla y DPR limitado para ir fluido en un portátil normal.

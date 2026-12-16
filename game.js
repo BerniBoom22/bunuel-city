@@ -29,6 +29,7 @@ const state = {
   inCar: null, bust: 0, zone: '', poi: null, dialogQueue: [], dialogT: 0, camMode: 0,
   heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
   mohamedDone: false, // escena inicial del cigarro ya superada
+  job: null, jobCd: 0, calibCd: 0, // turno repetible en La Calandina y minijuego de calibrado
 };
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time, mohamed: state.mohamedDone })); } catch (e) {} }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
@@ -163,6 +164,8 @@ const ROADS = [
   [330, 70, 430, 40, 7, 'track', 'Camino de la huerta'],
   [118, 80, 180, 150, 7, 'track', 'Camino de la huerta'],
   [-116, 78, -180, 170, 7, 'track', 'Camino de los olivos'],
+  [342, 365, 410, 359, 10, 'road', 'Acceso a La Calandina'],
+  [410, 359, 438, 374, 9, 'road', 'A-226'],
 ];
 const roadNameAt = (x, z) => {
   let best = '', bd = 14;
@@ -175,6 +178,7 @@ const roadNameAt = (x, z) => {
   return best;
 };
 const ZONES = [
+  [255, 365, 98, 'La Calandina · complejo agroindustrial'],
   [0, 6, 52, 'Plaza de España'], [-120, -4, 70, 'Calle Mayor'], [70, -2, 60, 'Calle Mayor'],
   [150, -50, 70, 'Templo del Pilar'], [-150, 30, 60, 'Plaza de la Hoya'],
   [-116, 40, 45, 'Arco de San Roque'], [40, 45, 45, 'Calle Zaragoza'],
@@ -208,7 +212,14 @@ const POIS = [
   { x: -392, z: -288, r: 80, name: 'Desierto de Calanda', desc: 'Pinar y convento carmelita al noroeste del término: silencio, pinos y romero a un paseo del pueblo.' },
   { x: -150, z: 168, r: 44, name: 'Almazara · Aceite del Bajo Aragón', desc: 'El aceite de oliva virgen extra del Bajo Aragón tiene denominación de origen: empeltre y arbequina de los olivares que rodean Calanda, molidos en la almazara.' },
   { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
+  { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas y la línea de calibrado donde el melocotón tardío de Calanda se clasifica por calibre antes de salir en camión a media Europa.' },
 ];
+// La Calandina: mega complejo agroindustrial al sureste, junto a la A-226
+const CALANDINA = { cx: 255, cz: 365, minX: 166, maxX: 344, minZ: 306, maxZ: 424,
+  gate: { x: 338, z: 365 }, scale: { x: 326, z: 365 }, office: { x: 316, z: 344 },
+  dock: { x: 222, z: 365 }, line: { x: 258, z: 392 }, load: { x: 305, z: 376 },
+  pallet: { x: 192, z: 374 } };
+const inCalandina = (x, z, m = 0) => x > CALANDINA.minX - m && x < CALANDINA.maxX + m && z > CALANDINA.minZ - m && z < CALANDINA.maxZ + m;
 function groundHeight(x, z) {
   let h = 0;
   const hill = (cx, cz, r, hh) => { const d = dist2d(x, z, cx, cz); if (d < r) h = Math.max(h, hh * (0.5 + 0.5 * Math.cos(Math.PI * d / r))); };
@@ -217,6 +228,13 @@ function groundHeight(x, z) {
   hill(-420, 330, 190, 26); hill(430, 430, 210, 30); hill(-90, 520, 240, 22);
   hill(500, -260, 200, 20); hill(-500, -80, 180, 16);
   if (x > 238 && x < 332 && Math.abs(z - (86 - (x - 240) * 0.174)) < 7) h = Math.max(h, 3.2);
+  // Explanada industrial de La Calandina: terreno nivelado con transición suave
+  if (inCalandina(x, z, 46)) {
+    const dx = Math.max(CALANDINA.minX - x, 0, x - CALANDINA.maxX);
+    const dz = Math.max(CALANDINA.minZ - z, 0, z - CALANDINA.maxZ);
+    const d = Math.hypot(dx, dz), t = clamp(d / 46, 0, 1);
+    h *= t * t * (3 - 2 * t);
+  }
   return h;
 }
 
@@ -652,7 +670,7 @@ for (let row = 0; row < 6; row++) for (let col = 0; col < 8; col++)
 for (let i = 0; i < 130; i++) tree(srange(-500, -170), srange(120, 360), 'olive', srange(0.9, 1.35));
 for (let i = 0; i < 46; i++) tree(srange(360, 540), srange(150, 300), 'olive', srange(0.9, 1.3));
 for (let i = 0; i < 240; i++) { const x = srange(-540, -210), z = srange(-440, -150); if (dist2d(x, z, -392, -288) < 30) continue; tree(x, z, 'pine', srange(1, 1.7)); }
-for (let i = 0; i < 70; i++) tree(srange(-520, 520), srange(400, 540), 'pine', srange(1, 1.6));
+for (let i = 0; i < 70; i++) { const x = srange(-520, 520), z = srange(400, 540); if (inCalandina(x, z, 14)) continue; tree(x, z, 'pine', srange(1, 1.6)); }
 for (let i = 0; i < 40; i++) { const x = srange(-300, -140), z = srange(-210, -60); if (dist2d(x, z, -222, -128) < 22) continue; tree(x, z, 'pine', srange(0.9, 1.4)); }
 for (const [x, z] of [[-40, 24], [40, 24], [-40, -14], [44, -14], [-152, 30], [-138, 44], [-166, 44], [20, 52], [-24, 52]]) tree(x, z, 'leaf', 1.15);
 for (let i = 0; i < 60; i++) tree(srange(255, 320), srange(-320, 300), 'leaf', srange(1, 1.5));
@@ -947,6 +965,396 @@ for (let i = 0; i < 4; i++) {
   addCollider(-172 + i * 5.2, 182, 1.9, 1.9);
 }
 for (let i = 0; i < 8; i++) scene.add(box(1.3, 0.9, 1.3, mat(0x5a6e3a), -164 + (i % 4) * 3.4, 0.45 + Math.floor(i / 4) * 0.95, 150, false));
+// --- La Calandina: mega complejo agroindustrial -----------------------------
+// Naves enormes, muelles, báscula, cámaras, línea de calibrado, carretillas,
+// camiones frigoríficos y trabajadores con chaleco. Al sureste, junto a la
+// A-226, sin tapar ningún lugar clave del pueblo.
+const forklifts = [], beltPeaches = [];
+let calandinaTruck = null, calibZoneMat = null;
+const CALANDINA_SPOTS = [[222, 364], [258, 394], [305, 376], [316, 352], [205, 372], [326, 356], [228, 402], [286, 402]];
+function industrialShed(cx, cz, w, d, h, label, sub, wallColor = 0xdfe5e8) {
+  const g = new THREE.Group();
+  g.add(box(w, h, d, mat(wallColor, 0.8), 0, h / 2, 0));
+  // tejado industrial a dos aguas suaves con lucernarios
+  const roof = prismRoof(w + 1.2, Math.min(3.2, d * 0.09), d + 1.2, mat(0x8fa3ad, 0.6));
+  roof.position.y = h; g.add(roof);
+  for (let i = 0; i < Math.floor(w / 14); i++)
+    g.add(box(7, 0.35, d * 0.5, mat(0xbfe0ee, 0.3), -w / 2 + 9 + i * 14, h + Math.min(3.2, d * 0.09) * 0.55, 0, false));
+  // franja corporativa verde y rótulo enorme en la fachada sur
+  g.add(box(w + 0.3, 1.6, d + 0.3, mat(0x2a5d34, 0.7), 0, h - 2.4, 0, false));
+  const s = sign(sub ? [label, sub] : label, Math.min(w * 0.82, 62), sub ? 6.4 : 4.6,
+    { bg: '#14532d', fg: '#ffffff', border: '#e9c46a', font: 'bold 92px Arial,sans-serif', w: 1024, h: sub ? 220 : 160 });
+  s.position.set(0, h - 2.4, d / 2 + 0.22); g.add(s);
+  const s2 = s.clone(); s2.position.z = -d / 2 - 0.22; s2.rotation.y = Math.PI; g.add(s2);
+  // ventanales altos y puertas de muelle seccionables
+  const doors = Math.max(3, Math.floor(w / 22));
+  for (let i = 0; i < doors; i++) {
+    const x = -w / 2 + (i + 0.5) * (w / doors);
+    g.add(box(6.4, 5.6, 0.35, mat(0x9fb2bc, 0.45), x, 2.8, d / 2 + 0.1, false));
+    for (let k = 0; k < 5; k++) g.add(box(6.4, 0.18, 0.1, mat(0x72868f, 0.5), x, 0.8 + k * 1.05, d / 2 + 0.3, false));
+    g.add(box(2.2, 1.1, 0.2, MAT.window, x, h - 5.2, d / 2 + 0.12, false));
+    const num = sign('MUELLE ' + (i + 1), 4.4, 1.05, { bg: '#f2c230', fg: '#33241a', border: '#33241a', font: 'bold 64px Arial,sans-serif' });
+    num.position.set(x, 6.5, d / 2 + 0.16); g.add(num);
+  }
+  g.position.set(cx, 0, cz);
+  scene.add(g);
+  addCollider(cx, cz, w / 2 + 0.3, d / 2 + 0.3);
+  return g;
+}
+function makeForklift() {
+  const g = new THREE.Group();
+  const body = mat(0xf2a007, 0.5); // amarillo carretilla de toda la vida
+  g.add(box(1.25, 0.85, 2.3, body, 0, 0.75, -0.25));
+  g.add(box(1.15, 0.5, 0.9, mat(0x2b2f36, 0.6), 0, 1.35, -0.75, false)); // contrapeso/asiento
+  for (const sx of [-0.55, 0.55]) for (const sz of [-0.95, 0.35])
+    g.add(cyl(0.07, 0.07, 1.7, MAT.metal, sx, 2.0, sz, 8));
+  g.add(box(1.3, 0.14, 1.55, MAT.metal, 0, 2.9, -0.3)); // tejadillo protector
+  const mast = new THREE.Group(); mast.position.set(0, 0, 1.05); g.add(mast);
+  for (const sx of [-0.52, 0.52]) mast.add(box(0.16, 3.6, 0.18, mat(0x3a3f46, 0.5), sx, 1.8, 0));
+  mast.add(box(1.2, 0.22, 0.16, mat(0x3a3f46, 0.5), 0, 3.55, 0));
+  const carriage = new THREE.Group(); carriage.position.set(0, 0.55, 0.12); mast.add(carriage);
+  carriage.add(box(1.15, 0.85, 0.12, mat(0x555c66, 0.5), 0, 0.35, 0));
+  for (const sx of [-0.38, 0.38]) carriage.add(box(0.16, 0.07, 1.25, mat(0xb9c0c8, 0.35), sx, -0.42, 0.62, false));
+  const beaconM = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xff8c1a, emissive: 0xff7b00, emissiveIntensity: 1.6 }));
+  beaconM.position.set(0, 3.15, -0.3); g.add(beaconM);
+  const wheels = [];
+  for (const [sx, sz, r] of [[-0.62, 0.72, 0.42], [0.62, 0.72, 0.42], [-0.58, -1.05, 0.34], [0.58, -1.05, 0.34]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.3, 14), mat(0x181a1c, 0.9));
+    w.rotation.z = Math.PI / 2; w.position.set(sx, r, sz); w.castShadow = true; g.add(w); wheels.push(w);
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, carriage, wheels, beaconM };
+}
+function makeTruck(label = 'LA CALANDINA') {
+  const g = new THREE.Group();
+  const cabPaint = new THREE.MeshStandardMaterial({ color: 0x2a5d34, roughness: 0.35, metalness: 0.4 });
+  g.add(box(2.5, 2.1, 2.4, cabPaint, 0, 1.75, 5.6));
+  g.add(box(2.3, 1.05, 0.5, new THREE.MeshStandardMaterial({ color: 0x18242f, roughness: 0.15, metalness: 0.5 }), 0, 2.25, 6.75, false));
+  g.add(box(2.55, 0.7, 0.5, mat(0x22262b), 0, 0.65, 6.85));
+  g.add(box(2.6, 3.1, 10.5, mat(0xf4f6f4, 0.55), 0, 2.35, -1.2)); // caja frigorífica
+  g.add(box(2.65, 0.5, 10.55, mat(0x2a5d34, 0.6), 0, 3.65, -1.2, false));
+  for (const sx of [-1, 1]) {
+    const s = sign([label, 'MELOCOTÓN DE CALANDA D.O.'], 8.6, 2.1,
+      { bg: '#ffffff', fg: '#14532d', border: '#e9c46a', font: 'bold 84px Arial,sans-serif', w: 1024, h: 250 });
+    s.position.set(sx * 1.33, 2.5, -1.2); s.rotation.y = sx * Math.PI / 2; g.add(s);
+    const peach = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10), mat(0xf59b4c, 0.55));
+    peach.position.set(sx * 1.36, 1.15, 2.6); g.add(peach);
+  }
+  g.add(box(2.4, 2.9, 0.25, mat(0xd8dee2, 0.5), 0, 2.3, -6.55, false)); // puertas traseras
+  const wheels = [];
+  for (const [sx, sz] of [[-1.15, 5.4], [1.15, 5.4], [-1.15, -3.4], [1.15, -3.4], [-1.15, -5.2], [1.15, -5.2]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 16), mat(0x181a1c, 0.9));
+    w.rotation.z = Math.PI / 2; w.position.set(sx, 0.55, sz); w.castShadow = true; g.add(w); wheels.push(w);
+  }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group: g, wheels };
+}
+{
+  const { minX, maxX, minZ, maxZ } = CALANDINA;
+  // Explanada asfaltada con marcas de circulación
+  scene.add(box(maxX - minX + 8, 0.22, maxZ - minZ + 8, mat(0x494e55, 1), CALANDINA.cx, 0.08, CALANDINA.cz, false));
+  for (let x = minX + 12; x < maxX - 6; x += 16) // línea central del vial interior
+    scene.add(box(7, 0.06, 0.45, mat(0xf2c230), x, 0.23, 365, false));
+  for (let i = 0; i < 7; i++) // paso de peatones junto a oficinas
+    scene.add(box(0.9, 0.06, 5.5, MAT.white, 306 + i * 1.9, 0.23, 365, false));
+  for (let i = 0; i < 8; i++) // plazas de aparcamiento de personal (oeste)
+    scene.add(box(0.35, 0.06, 6, MAT.white, minX + 7, 0.23, 356 + i * 8, false));
+  // Naves enormes
+  industrialShed(230, 331, 128, 40, 14, 'LA CALANDINA', 'COOPERATIVA AGROALIMENTARIA · CALANDA');
+  industrialShed(206, 398, 72, 34, 11.5, 'CÁMARAS FRIGORÍFICAS', 'MELOCOTÓN TARDÍO D.O.', 0xd4e2e8);
+  industrialShed(302, 400, 66, 32, 12, 'EXPEDICIONES', null, 0xe2e6da);
+  // Oficinas junto a la puerta
+  building(CALANDINA.office.x, CALANDINA.office.z, 26, 15, 7.5, 0,
+    { color: 0xe8e2d2, flat: true, sign: ['LA CALANDINA', 'OFICINAS'], signOpts: { bg: '#14532d', fg: '#fff', border: '#e9c46a', font: 'bold 64px Arial,sans-serif' } });
+  // Silos y depósitos (esquina noreste, junto a oficinas)
+  for (let i = 0; i < 3; i++) {
+    const x = 298 + i * 9;
+    scene.add(cyl(3.6, 3.6, 17, mat(0xc3ccd2, 0.35), x, 8.5, 318, 20));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(3.9, 2.6, 20), mat(0x8fa3ad, 0.5));
+    cap.position.set(x, 18.3, 318); cap.castShadow = true; scene.add(cap);
+    addCollider(x, 318, 3.9, 3.9);
+  }
+  scene.add(cyl(2.6, 2.6, 9, mat(0x2a5d34, 0.5), 334, 4.5, 318, 16)); addCollider(334, 318, 2.9, 2.9);
+  // Muelles de carga frente a la nave principal + camiones frigoríficos
+  scene.add(box(112, 1.15, 3, MAT.stoneDark, 230, 0.58, 352.5, false));
+  for (const x of [196, 238, 280]) {
+    const tr = makeTruck();
+    tr.group.position.set(x, 0, 358); tr.group.rotation.y = Math.PI; // marcha atrás al muelle, cabina al sur
+    scene.add(tr.group); addCollider(x, 358, 1.7, 7.2);
+  }
+  // Nave abierta de calibrado: cubierta sobre pilares y línea de maquinaria
+  {
+    const g = new THREE.Group();
+    const roof = prismRoof(62, 2.6, 30, mat(0x7d97a5, 0.55)); roof.position.y = 8.6; g.add(roof);
+    for (const sx of [-29, -15, 0, 15, 29]) for (const sz of [-13.5, 13.5])
+      g.add(cyl(0.32, 0.38, 8.6, MAT.metal, sx, 4.3, sz, 10));
+    const s = sign(['LÍNEA DE CALIBRADO', 'CLASIFICACIÓN POR CALIBRE'], 26, 3.4,
+      { bg: '#14532d', fg: '#fff', border: '#e9c46a', font: 'bold 76px Arial,sans-serif', w: 1024, h: 240 });
+    s.position.set(0, 7.2, 15.2); g.add(s);
+    g.position.set(258, 0, 380); scene.add(g);
+    for (const sx of [-29, 29]) for (const sz of [-13.5, 13.5]) addCollider(258 + sx, 380 + sz, 0.6, 0.6);
+    // Cinta transportadora con rodillos y melocotones en movimiento
+    const belt = box(46, 0.5, 2.6, mat(0x2b2f36, 0.7), 258, 1.55, 380);
+    scene.add(belt); addCollider(258, 380, 23.5, 1.7);
+    for (let i = 0; i < 23; i++) {
+      const r = cyl(0.17, 0.17, 2.5, mat(0xb9c0c8, 0.35), 236.5 + i * 1.95, 1.86, 380, 10);
+      r.rotation.x = Math.PI / 2; scene.add(r);
+    }
+    for (const sx of [-21, -7, 7, 21]) for (const sz of [-1.1, 1.1])
+      scene.add(box(0.35, 1.5, 0.35, MAT.metal, 258 + sx, 0.75, 380 + sz, false));
+    // Tolva de recepción y calibradora con arcos y luces
+    const tolva = cyl(1.4, 3.4, 3.6, mat(0xf2a007, 0.55), 232, 3.6, 380, 4);
+    tolva.rotation.y = Math.PI / 4; scene.add(tolva); addCollider(232, 380, 3.2, 3.2);
+    scene.add(box(9, 4.6, 5.4, mat(0x2a7f62, 0.5), 282, 2.3, 380)); addCollider(282, 380, 4.8, 3);
+    const cs = sign('CALIBRADORA', 8, 1.7, { bg: '#0e3d21', fg: '#ffd166', border: '#ffd166', font: 'bold 76px Arial,sans-serif' });
+    cs.position.set(282, 5.6, 382.85); scene.add(cs);
+    for (let i = 0; i < 4; i++) {
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8),
+        new THREE.MeshStandardMaterial({ color: [0x51d88a, 0xffd166, 0xff8c42, 0xd94f6a][i], emissive: [0x51d88a, 0xffd166, 0xff8c42, 0xd94f6a][i], emissiveIntensity: 1.5 }));
+      lamp.position.set(279.6 + i * 1.7, 4.9, 382.8); scene.add(lamp);
+    }
+    // Zona verde del minijuego: pulsa E cuando el melocotón la cruza
+    calibZoneMat = new THREE.MeshStandardMaterial({ color: 0x51d88a, emissive: 0x2ea85c, emissiveIntensity: 0.7, transparent: true, opacity: 0.75 });
+    scene.add(box(5.5, 0.35, 3.4, calibZoneMat, 258, 2.05, 380, false));
+    for (let i = 0; i < 15; i++) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 10),
+        mat([0xf59b4c, 0xf7b267, 0xe86a4c, 0xf2c14e][i % 4], 0.55));
+      p.castShadow = true; scene.add(p);
+      beltPeaches.push({ obj: p, off: i / 15 });
+    }
+    // Salidas por calibre con cajas
+    for (let i = 0; i < 4; i++) {
+      const x = 244 + i * 9;
+      scene.add(box(4.6, 0.4, 3.2, mat(0x8fa3ad, 0.5), x, 1.1, 387.5, false));
+      const lbl = sign(['18-20', '21-23', '24-26', '27+'][i], 3.2, 1.15,
+        { bg: '#f5efe0', fg: '#14532d', border: '#14532d', font: 'bold 80px Arial,sans-serif' });
+      lbl.position.set(x, 2.5, 389.2); scene.add(lbl);
+    }
+  }
+  // Báscula de camiones junto a la puerta, con display de peso
+  scene.add(box(20, 0.35, 4.6, mat(0x5d6a72, 0.5), CALANDINA.scale.x, 0.32, CALANDINA.scale.z, false));
+  for (let i = 0; i < 6; i++) scene.add(box(0.5, 0.1, 4.2, mat(0xf2c230), CALANDINA.scale.x - 8 + i * 3.2, 0.55, CALANDINA.scale.z, false));
+  scene.add(cyl(0.12, 0.12, 4.4, MAT.metal, CALANDINA.scale.x + 6, 2.2, CALANDINA.scale.z - 5, 8));
+  const disp = sign(['BÁSCULA', '24.860 kg'], 5.4, 2.2, { bg: '#101418', fg: '#51d88a', border: '#51d88a', font: 'bold 72px monospace', w: 640, h: 260 });
+  disp.position.set(CALANDINA.scale.x + 6, 5, CALANDINA.scale.z - 5); disp.rotation.y = -0.5; scene.add(disp);
+  // Valla perimetral con puerta abierta al este y arco de bienvenida
+  const fenceMat = new THREE.MeshStandardMaterial({ color: 0x9fb2bc, roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+  const fence = (x, z, len, rot) => {
+    const f = box(len, 2.3, 0.12, fenceMat, x, 1.35, z, false);
+    f.rotation.y = rot; scene.add(f);
+    const rail = box(len, 0.14, 0.14, MAT.metal, x, 2.55, z, false); rail.rotation.y = rot; scene.add(rail);
+    addCollider(x, z, rot === 0 ? len / 2 : 0.35, rot === 0 ? 0.35 : len / 2);
+    const n = Math.floor(len / 12);
+    for (let i = 0; i <= n; i++) {
+      const t = n ? i / n - 0.5 : 0;
+      scene.add(cyl(0.09, 0.09, 2.7, MAT.metal, x + (rot === 0 ? t * len : 0), 1.35, z + (rot === 0 ? 0 : t * len), 7));
+    }
+  };
+  fence(CALANDINA.cx, minZ, maxX - minX, 0);
+  fence(CALANDINA.cx, maxZ, maxX - minX, 0);
+  fence(minX, CALANDINA.cz, maxZ - minZ, Math.PI / 2);
+  fence(maxX, (minZ + 348) / 2, 348 - minZ, Math.PI / 2);   // este, al norte de la puerta
+  fence(maxX, (382 + maxZ) / 2, maxZ - 382, Math.PI / 2);   // este, al sur de la puerta
+  for (const z of [348, 382]) {
+    scene.add(box(1.6, 8.5, 1.6, mat(0x2a5d34, 0.6), maxX, 4.25, z));
+    addCollider(maxX, z, 1, 1);
+  }
+  const archSign = sign(['LA CALANDINA', '🍑 BIENVENIDOS · MELOCOTÓN DE CALANDA'], 34, 5.2,
+    { bg: '#14532d', fg: '#ffffff', border: '#e9c46a', font: 'bold 96px Arial,sans-serif', w: 1400, h: 300 });
+  archSign.position.set(maxX, 10.6, 365); archSign.rotation.y = Math.PI / 2; scene.add(archSign);
+  scene.add(box(0.7, 1.1, 38, mat(0x2a5d34, 0.6), maxX, 8.9, 365, false));
+  const gateSign = sign(['ENTRADA', 'CAMIONES →'], 7, 2.6, { bg: '#f2c230', fg: '#33241a', border: '#33241a', font: 'bold 72px Arial,sans-serif' });
+  gateSign.position.set(maxX + 7, 3.4, 344); gateSign.rotation.y = Math.PI / 2; scene.add(gateSign);
+  roadSign(maxX + 26, 348, Math.PI / 2, ['LA CALANDINA', '🍑 cooperativa']);
+  // Palets y cajas de melocotones apiladas (instanciados)
+  const crateT = [], palletT = [], peachT = [];
+  const stack = (x, z, levels) => {
+    palletT.push([x, 0.32, z]);
+    for (let l = 0; l < levels; l++) {
+      crateT.push([x, 0.85 + l * 0.78, z]);
+      if (l === levels - 1) for (let i = 0; i < 6; i++)
+        peachT.push([x - 0.75 + (i % 3) * 0.75, 1.32 + l * 0.78, z - 0.4 + Math.floor(i / 3) * 0.8]);
+    }
+  };
+  for (let i = 0; i < 6; i++) stack(178 + i * 5.4, 368, 2 + (i % 3));
+  for (let i = 0; i < 5; i++) stack(246 + i * 5, 404, 2 + ((i + 1) % 3));
+  for (let i = 0; i < 4; i++) stack(272 + i * 5.4, 360, 3);
+  for (let i = 0; i < 4; i++) stack(180 + i * 5.4, 420, 2 + (i % 2));
+  addCollider(192, 368, 17, 2.2); addCollider(256, 404, 14, 2.2);
+  addCollider(280, 360, 12, 2.2); addCollider(188, 420, 12, 2.2);
+  const inst = (geo, material, list) => {
+    const im = new THREE.InstancedMesh(geo, material, list.length);
+    const m4 = new THREE.Matrix4();
+    list.forEach(([x, y, z], i) => { m4.makeTranslation(x, y, z); im.setMatrixAt(i, m4); });
+    im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true;
+    scene.add(im);
+  };
+  inst(new THREE.BoxGeometry(2.5, 0.24, 2.1), mat(0xb08954), palletT);
+  inst(new THREE.BoxGeometry(2.4, 0.72, 2.0), mat(0x2a7f62, 0.8), crateT);
+  inst(new THREE.SphereGeometry(0.34, 10, 8), mat(0xf59b4c, 0.55), peachT);
+  // Contenedores y farolas industriales
+  for (const [x, z, c] of [[172, 358, 0x2471a3], [338, 392, 0xb23a48], [338, 404, 0x2a7f62]]) {
+    scene.add(box(6.2, 2.7, 2.6, mat(c, 0.6), x, 1.55, z));
+    addCollider(x, z, 3.3, 1.5);
+  }
+  for (const [x, z] of [[174, 360], [320, 392], [200, 418], [300, 418], [336, 330], [174, 404]]) {
+    scene.add(cyl(0.14, 0.2, 10.5, MAT.metal, x, 5.25, z, 8));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), MAT.lampHead);
+    head.position.set(x, 10.7, z); scene.add(head);
+    addCollider(x, z, 0.4, 0.4);
+  }
+  for (const [x, z, txt] of [[300, 356, 'BÁSCULA →'], [268, 398, 'CALIBRADO'], [316, 380, 'EXPEDICIONES'], [206, 372, 'ALMACÉN']]) {
+    const s = sign(txt, 6.4, 1.5, { bg: '#274156', fg: '#fff', border: '#fff', font: 'bold 68px Arial,sans-serif' });
+    s.position.set(x, 3.4, z); scene.add(s);
+    scene.add(cyl(0.08, 0.08, 3.2, MAT.metal, x, 1.6, z, 7));
+  }
+  // Carretillas elevadoras en ruta por el patio
+  const forkRoutes = [ // por el vial norte y las franjas oeste/este, sin cruzar naves
+    [[188, 372], [222, 372], [262, 372], [300, 374], [262, 372], [222, 372]],
+    [[196, 376], [220, 376], [220, 364], [206, 364], [196, 368]],
+    [[318, 380], [302, 372], [318, 360], [332, 374], [326, 384]],
+  ];
+  forkRoutes.forEach((route, i) => {
+    const f = makeForklift();
+    if (i < 2) { // palet con cajas en las horquillas
+      f.carriage.add(box(2.0, 0.2, 1.7, mat(0xb08954), 0, -0.28, 0.75));
+      f.carriage.add(box(1.9, 0.75, 1.6, mat(0x2a7f62, 0.8), 0, 0.2, 0.75));
+      for (let k = 0; k < 5; k++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), mat(0xf59b4c, 0.55));
+        p.position.set(-0.6 + (k % 3) * 0.6, 0.78, 0.45 + Math.floor(k / 3) * 0.6);
+        f.carriage.add(p);
+      }
+    }
+    const [x, z] = route[0];
+    f.group.position.set(x, 0.2, z);
+    scene.add(f.group);
+    forklifts.push({ ...f, x, z, heading: 0, route, wp: 1, pause: i * 2.5, phase: i * 2.1 });
+  });
+  // Camión frigorífico que entra, pesa, carga y sale en bucle
+  {
+    const tr = makeTruck();
+    scene.add(tr.group);
+    calandinaTruck = { ...tr, x: 436, z: 362, heading: -Math.PI / 2, wp: 0, pause: 0,
+      route: [
+        { x: 392, z: 362 }, { x: 344, z: 365 }, { x: CALANDINA.scale.x, z: 365, pause: 3.2 },
+        { x: 296, z: 365 }, { x: 296, z: 380 }, { x: 305, z: 380, pause: 4 },
+        { x: 296, z: 365 }, { x: 344, z: 365 }, { x: 392, z: 362 }, { x: 436, z: 362, pause: 2.5 },
+      ] };
+    calandinaTruck.group.position.set(436, 0.2, 362);
+    calandinaTruck.group.rotation.y = -Math.PI / 2;
+  }
+  // Trabajadores con chaleco reflectante y el encargado
+  const workerSpots = [[222, 364], [258, 394], [305, 376], [205, 372], [326, 356], [228, 402]];
+  workerSpots.forEach(([x, z], i) => {
+    const w = makePerson({ shirt: i % 2 ? 0xff8c1a : 0xd7e021, pants: 0x2c3e63, hat: 0xf2f0e6,
+      skin: pick([0xe8b48c, 0xd99e72, 0xc98a5e]), hair: pick([0x2a1c10, 0x4a2f1c, 0x8a8a8a]) });
+    w.hips.add(box(0.58, 0.14, 0.34, mat(0xc0c8ce, 0.4), 0, 0.42, 0, false)); // banda reflectante
+    w.group.position.set(x, 0.2, z);
+    scene.add(w.group);
+    const bubble = makeBubble(); w.group.add(bubble);
+    peds.push({ ...w, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false, isWorker: true,
+      x, z, tx: x, tz: z, heading: rand(0, 6.28), speed: rand(1.2, 1.8), wait: rand(0, 3), scared: 0, fallen: 0 });
+  });
+  {
+    const boss = makePerson({ shirt: 0x14532d, pants: 0x33415c, hat: 0xf2c230, hair: 0x2a1c10 });
+    boss.group.position.set(CALANDINA.office.x, 0.2, CALANDINA.office.z + 10);
+    scene.add(boss.group);
+    const bubble = makeBubble(); boss.group.add(bubble);
+    const c = document.createElement('canvas'); c.width = 384; c.height = 80;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(10,14,28,.72)'; g.beginPath(); g.roundRect(22, 10, 340, 58, 29); g.fill();
+    g.fillStyle = '#ffd166'; g.font = 'bold 36px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('Encargado · La Calandina', 192, 41);
+    const nameSpr = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+    nameSpr.scale.set(3.1, 0.65, 1); nameSpr.position.y = 2.42;
+    boss.group.add(nameSpr);
+    peds.push({ ...boss, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false, isWorker: true, isBoss: true,
+      x: CALANDINA.office.x, z: CALANDINA.office.z + 10, tx: CALANDINA.office.x, tz: CALANDINA.office.z + 10,
+      heading: Math.PI, speed: 1.4, wait: 2, scared: 0, fallen: 0 });
+  }
+}
+// Vida del complejo: carretillas, camión, cinta de calibrado y turno repetible
+function updateCalandina(dt, t) {
+  for (const f of forklifts) {
+    if (f.pause > 0) { f.pause -= dt; f.carriage.position.y = 0.55 + Math.sin(t * 1.4 + f.phase) * 0.35; }
+    else {
+      const [tx, tz] = f.route[f.wp];
+      const d = dist2d(f.x, f.z, tx, tz);
+      if (d < 2.4) { f.wp = (f.wp + 1) % f.route.length; f.pause = 1.6; }
+      else {
+        const desired = Math.atan2(tx - f.x, tz - f.z);
+        f.heading = angLerp(f.heading, desired, clamp(dt * 2.2, 0, 1));
+        const sp = 3.4;
+        f.x += Math.sin(f.heading) * sp * dt;
+        f.z += Math.cos(f.heading) * sp * dt;
+        f.wheels.forEach(w => { w.rotation.x += sp * dt / 0.42; });
+        f.carriage.position.y = lerp(f.carriage.position.y, 0.95, clamp(dt * 2, 0, 1));
+      }
+    }
+    f.group.position.set(f.x, 0.2, f.z);
+    f.group.rotation.y = f.heading;
+    f.beaconM.material.emissiveIntensity = Math.sin(t * 7 + f.phase) > 0 ? 2.6 : 0.3;
+  }
+  if (calandinaTruck) {
+    const tr = calandinaTruck;
+    if (tr.pause > 0) tr.pause -= dt;
+    else {
+      const wp = tr.route[tr.wp];
+      const d = dist2d(tr.x, tr.z, wp.x, wp.z);
+      if (d < 3) { tr.pause = wp.pause || 0; tr.wp = (tr.wp + 1) % tr.route.length; }
+      else {
+        const desired = Math.atan2(wp.x - tr.x, wp.z - tr.z);
+        tr.heading = angLerp(tr.heading, desired, clamp(dt * 1.1, 0, 1));
+        const sp = d < 14 ? 3.2 : 6.5;
+        tr.x += Math.sin(tr.heading) * sp * dt;
+        tr.z += Math.cos(tr.heading) * sp * dt;
+        tr.wheels.forEach(w => { w.rotation.x += sp * dt / 0.55; });
+      }
+    }
+    tr.group.position.set(tr.x, 0.2, tr.z);
+    tr.group.rotation.y = tr.heading;
+  }
+  // Melocotones circulando por la cinta; la zona verde marca el momento de E
+  const phase = (performance.now() / 1500) % 1;
+  const inWindow = phase > 0.34 && phase < 0.76;
+  if (calibZoneMat) calibZoneMat.emissiveIntensity = inWindow ? 2.2 : 0.55;
+  for (const p of beltPeaches) {
+    const u = (p.off + performance.now() / 9000) % 1;
+    p.obj.position.set(236 + u * 44, 2.35 + Math.sin(u * 40) * 0.05, 380 + Math.sin(p.off * 37) * 0.55);
+    p.obj.rotation.z -= dt * 3;
+  }
+  state.calibCd = Math.max(0, state.calibCd - dt);
+  state.jobCd = Math.max(0, state.jobCd - dt);
+  // Turno repetible: palet del almacén al muelle de expediciones
+  if (state.job && state.playing && !introActive()) {
+    const target = state.job.stage === 0 ? CALANDINA.pallet : CALANDINA.load;
+    const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+    if (dist2d(px, pz, target.x, target.z) < 6.5) {
+      if (state.job.stage === 0) {
+        state.job.stage = 1;
+        marker.position.set(CALANDINA.load.x, 0, CALANDINA.load.z);
+        sfx.pickup();
+        toast('🏭 Palet cargado. Llévalo al muelle de expediciones de La Calandina.', 4);
+      } else {
+        state.job = null; state.jobCd = 75; marker.visible = false;
+        state.money += 60; sfx.money();
+        spawnParticles(px, 2.5, pz, 0xf59b4c, 18, 3.4, 1);
+        toast('🍑 Turno en La Calandina completado: +60 €. El encargado te espera para otro.', 4.5);
+        updateHUD();
+      }
+    }
+  }
+}
+function startCalandinaJob() {
+  if (state.job) { toast('🏭 Ya tienes un turno en marcha: sigue el marcador amarillo.'); return; }
+  if (state.jobCd > 0) { toast(`🏭 El encargado está organizando el siguiente turno (${Math.ceil(state.jobCd)} s).`); return; }
+  state.job = { stage: 0 };
+  marker.visible = true;
+  marker.position.set(CALANDINA.pallet.x, 0, CALANDINA.pallet.z);
+  toast('🏭 Turno en La Calandina: recoge un palet de melocotones en el almacén.', 4.5);
+  sfx.pickup();
+}
 // Marcador de misión 3D
 const marker = new THREE.Group();
 const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 42, 20, 1, true),
@@ -977,6 +1385,14 @@ function makePickup(kind) {
     for (let i = 0; i < 9; i++) {
       const o = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat(i % 3 ? 0x3d4a22 : 0x6e7f3a, 0.5));
       o.position.set(rand(-0.4, 0.4), 0.48, rand(-0.4, 0.4)); g.add(o);
+    }
+  } else if (kind === 'peachbox') {
+    g.add(box(1.5, 0.85, 1.25, mat(0x2a7f62, 0.8), 0, 0, 0));
+    g.add(box(1.56, 0.16, 1.31, mat(0x1e5c46, 0.8), 0, 0.48, 0, false));
+    for (let i = 0; i < 8; i++) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), mat(i % 2 ? 0xf59b4c : 0xf7b267, 0.55));
+      p.position.set(-0.45 + (i % 4) * 0.3, 0.62, -0.28 + Math.floor(i / 4) * 0.56);
+      p.castShadow = true; g.add(p);
     }
   } else if (kind === 'oil') {
     g.add(cyl(0.34, 0.4, 1.25, mat(0x4a6b2a, 0.25), 0, 0, 0, 14));
@@ -1293,6 +1709,20 @@ const MISSIONS = [
       { x: 0, z: 14, r: 11, text: 'Vuelve a la Plaza de España para la celebración', dialog: [['Tamborilera mayor', 'Buñuel, Pellicer, tambores, melocotones y aceite: ya conoces Buñuel City. ¡A tocar!']] },
     ],
   },
+  {
+    // Añadida al final para no romper guardados de la cadena de 9 misiones
+    title: '10 · La Calandina: turno de melocotón', reward: 220,
+    intro: [['Encargado de La Calandina', '¡Hombre, manos nuevas! En La Calandina entra el melocotón de media comarca: báscula, muelles, cámaras y la línea de calibrado no paran. ¿Te apuntas a un turno completo?']],
+    steps: [
+      { x: CALANDINA.office.x, z: CALANDINA.office.z + 12, r: 11, text: 'Ve a La Calandina (junto a la A-226) y habla con el encargado', dialog: [['Encargado de La Calandina', 'Primero, cosecha: trae 6 cajas de melocotones de la huerta del Guadalope. Ojo con las carretillas, que aquí se trabaja en serio.']] },
+      { x: 400, z: 60, r: 26, collect: 6, pickup: 'peachbox', timer: 190, text: 'Recoge 6 cajas de melocotones en la huerta', dialog: [['Agricultora', 'Cajas llenas y sin golpear, que luego la calibradora lo nota todo. ¡A La Calandina con ellas!']] },
+      { x: CALANDINA.scale.x, z: CALANDINA.scale.z, r: 13, timer: 170, text: 'Pasa por la báscula de La Calandina', dialog: [['Encargado de La Calandina', '24.860 kg de melocotón tardío. Registrado. Ahora al muelle de la nave principal, que las cámaras esperan.']] },
+      { x: CALANDINA.dock.x, z: CALANDINA.dock.z, r: 11, text: 'Descarga en el muelle de la nave principal', dialog: [['Encargado de La Calandina', 'Perfecto. Y ahora lo fino: la línea de calibrado. Pulsa Acción/E cuando cada melocotón cruce la zona verde.']] },
+      { x: CALANDINA.line.x, z: CALANDINA.line.z, r: 9, calibrate: 5, text: 'Calibra 5 melocotones en la línea (Acción/E en la zona verde)', dialog: [['Encargado de La Calandina', '¡Ni un calibre mal puesto! 18-20, 21-23, 24-26 y 27+: así sale el melocotón de Calanda al mundo. Carga el camión en expediciones.']] },
+      { x: CALANDINA.load.x, z: CALANDINA.load.z, r: 11, text: 'Carga el camión en expediciones', dialog: [['Encargado de La Calandina', 'Camión frigorífico cargado y precintado. Último tramo: escolta la salida hacia Alcañiz por la N-420, contra reloj.']] },
+      { x: 430, z: 112, r: 17, timer: 190, text: 'Lleva la salida hasta la N-420, camino de Alcañiz', dialog: [['Encargado de La Calandina', '¡Turno completado como un profesional! Cuando quieras otro, pásate por la oficina: siempre hay palets que mover.']] },
+    ],
+  },
 ];
 let activePickups = [];
 function clearPickups() { activePickups.forEach(p => pickupGroup.remove(p.obj)); activePickups = []; }
@@ -1427,13 +1857,16 @@ function updateHUD() {
     $('mission-title').textContent = m.title;
     let txt = step.text;
     if (step.collect) txt += ` (${state.collected}/${step.collect})`;
+    if (step.calibrate) txt += ` (${state.collected}/${step.calibrate})`;
     const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
     txt += ` · ${Math.round(dist2d(px, pz, step.x, step.z))} m`;
     $('mission-text').textContent = txt;
     $('mission-timer').textContent = state.missionTimer >= 0 ? '⏱ ' + Math.ceil(state.missionTimer) + ' s' : '';
   } else {
     $('mission-title').textContent = 'Buñuel City libre 🥁';
-    $('mission-text').textContent = 'Historia completada. Explora, recoge melocotones, reparte aceite desde la almazara y haz lo que quieras: es la ciudad sin ley.';
+    $('mission-text').textContent = state.job
+      ? 'Turno en La Calandina: sigue el marcador amarillo con el palet.'
+      : 'Historia completada. Explora, recoge melocotones, reparte aceite desde la almazara, haz turnos en La Calandina y lo que quieras: es la ciudad sin ley.';
     $('mission-timer').textContent = '';
   }
   if (state.inCar) {
@@ -1503,6 +1936,21 @@ function completeStep() {
   }
   updateHUD();
 }
+// Recoger un objeto de misión (al pasar por encima o con el botón de Acción)
+function collectMissionPickup(i) {
+  const step = currentStep(), p = activePickups[i];
+  if (!step || !p) return false;
+  pickupGroup.remove(p.obj); activePickups.splice(i, 1);
+  spawnParticles(p.x, 2, p.z, 0xffd166, 12, 3, 0.9);
+  if (step.collect) {
+    state.collected++; sfx.pickup();
+    const what = step.pickup === 'olive' ? '🫒 Caja de olivas'
+      : step.pickup === 'peachbox' ? '🍑 Caja de melocotones' : '🍑 Melocotón';
+    toast(`${what} ${state.collected}/${step.collect}`);
+    if (state.collected >= step.collect) completeStep();
+  } else completeStep();
+  return true;
+}
 function updateMissions(dt) {
   const step = currentStep();
   if (state.dialogQueue.length && state.dialogT <= 0) {
@@ -1532,17 +1980,9 @@ function updateMissions(dt) {
     const p = activePickups[i];
     p.obj.rotation.y += dt * 2.2;
     p.obj.position.y = groundHeight(p.x, p.z) + 1.55 + Math.sin(performance.now() * 0.003 + i) * 0.22;
-    if (dist2d(px, pz, p.x, p.z) < 3.4) {
-      pickupGroup.remove(p.obj); activePickups.splice(i, 1);
-      spawnParticles(p.x, 2, p.z, 0xffd166, 12, 3, 0.9);
-      if (step.collect) {
-        state.collected++; sfx.pickup();
-        toast(step.pickup === 'olive' ? `🫒 Caja de olivas ${state.collected}/${step.collect}` : `🍑 Melocotón ${state.collected}/${step.collect}`);
-        if (state.collected >= step.collect) { completeStep(); return; }
-      } else { completeStep(); return; }
-    }
+    if (dist2d(px, pz, p.x, p.z) < 3.4) { collectMissionPickup(i); return; }
   }
-  if (!step.pickup && dist2d(px, pz, step.x, step.z) < step.r) completeStep();
+  if (!step.pickup && !step.calibrate && dist2d(px, pz, step.x, step.z) < step.r) completeStep();
 }
 function nearestCar(maxD = 5.6) {
   let best = null, bd = maxD;
@@ -1553,25 +1993,106 @@ function nearestCar(maxD = 5.6) {
   }
   return best;
 }
+// --- Botón único de Acción/Interactuar (E en teclado, botón grande en móvil)
+// Todas las interacciones genéricas pasan por aquí, con prompt contextual que
+// dice qué va a pasar. Prioridad de contexto (de mayor a menor):
+//   1. misión (calibradora, recoger objeto de misión, turno de La Calandina)
+//   2. coche (entrar / robar, también ocupado o patrulla)
+//   3. robo (atraco en el lateral de la tienda, carterismo SOLO por detrás)
+//   4. servicios y recoger (tienda, repartos, melocotón libre, hablar)
+// Así ningún delito se activa por accidente al pasar: el atraco exige estar
+// en el lateral de la tienda y el carterismo, colocarse a la espalda.
+// Separadas quedan solo: puñetazo (F/👊), saltar/derrapar, claxon y sirena.
+const isBehindPed = p => Math.cos(Math.atan2(playerState.x - p.x, playerState.z - p.z) - p.heading) < -0.35;
+function calibratePress() {
+  const step = currentStep();
+  if (!step || !step.calibrate || state.calibCd > 0) return;
+  state.calibCd = 0.55;
+  const phase = (performance.now() / 1500) % 1;
+  if (phase > 0.34 && phase < 0.76) {
+    state.collected++;
+    sfx.pickup();
+    spawnParticles(CALANDINA.line.x, 2.8, CALANDINA.line.z - 12, 0x51d88a, 12, 2.6, 0.8);
+    const calibre = ['18-20', '21-23', '24-26', '27+', '24-26'][state.collected - 1] || '24-26';
+    toast(`🍑 Calibre ${calibre} perfecto (${state.collected}/${step.calibrate})`, 2.2);
+    if (state.collected >= step.calibrate) completeStep(); else updateHUD();
+  } else {
+    sfx.whoosh();
+    toast('🍑 Fuera de la zona verde… espera a que el melocotón la cruce.', 2.2);
+  }
+}
+function contextAction() {
+  if (state.inCar) return { label: 'Salir del coche', run: () => exitCar() };
+  const px = playerState.x, pz = playerState.z, step = currentStep();
+  // 1 · Misión y trabajo
+  if (step && step.calibrate && dist2d(px, pz, CALANDINA.line.x, CALANDINA.line.z) < 11)
+    return { label: `Calibrar melocotón en la zona verde (${state.collected}/${step.calibrate})`, run: calibratePress };
+  for (let i = 0; i < activePickups.length; i++) {
+    const p = activePickups[i];
+    if (dist2d(px, pz, p.x, p.z) < 5) {
+      const what = step && step.pickup === 'peachbox' ? 'Recoger caja de melocotones'
+        : step && step.pickup === 'olive' ? 'Recoger caja de olivas'
+        : step && step.pickup === 'peach' ? 'Recoger melocotón' : 'Recoger objeto de misión';
+      return { label: what, run: () => collectMissionPickup(i) };
+    }
+  }
+  if (!step && dist2d(px, pz, CALANDINA.office.x, CALANDINA.office.z + 12) < 13)
+    return { label: state.job ? 'Turno en marcha: sigue el marcador' : 'Hablar con el encargado · turno en La Calandina (+60 €)', run: startCalandinaJob };
+  // 2 · Coche
+  const car = nearestCar();
+  if (car) return {
+    label: car.police && !car.owned ? 'Robar coche patrulla (2 ★)'
+      : car.driver ? 'Robar coche con conductor'
+      : car.owned ? 'Conducir' : 'Coger coche (no es tuyo…)',
+    run: () => enterCar(car),
+  };
+  // 3 · Robo (solo en su contexto exacto, nunca por accidente)
+  if (dist2d(px, pz, 27.5, 31) < 5.5)
+    return { label: 'Atracar la tienda (2 ★)', run: () => crimeInteract('shop') };
+  let victim = null, vd = 2.7;
+  for (const p of peds) {
+    if (p.fallen > 0 || p.robbedCd > 0 || !isBehindPed(p)) continue;
+    const d = dist2d(p.x, p.z, px, pz);
+    if (d < vd) { vd = d; victim = p; }
+  }
+  if (victim) return { label: victim.isGuard ? 'Carterismo a un guardia (muy mala idea)' : 'Carterismo por la espalda', run: () => crimeInteract('pickpocket') };
+  // 4 · Servicios, recoger y hablar
+  if (dist2d(px, pz, 15, 26) < 8) return {
+    label: state.health < 100 ? 'Tienda: recuperar salud (10 €)' : 'Tienda del pueblo',
+    run: () => {
+      if (state.money >= 10 && state.health < 100) { state.money -= 10; state.health = 100; sfx.money(); toast('🛒 Salud recuperada en la tienda (-10 €)'); updateHUD(); }
+      else toast(state.health >= 100 ? 'Estás en plena forma. (El atraco, por el lateral…)' : 'Necesitas 10 € para comprar.');
+    },
+  };
+  if (!step && dist2d(px, pz, -150, 150) < 13)
+    return { label: 'Almazara: reparto de aceite (+40 €)', run: () => { state.money += 40; sfx.money(); toast('🫒 Reparto de aceite entregado desde la almazara: +40 €'); updateHUD(); } };
+  if (!step && dist2d(px, pz, 150, 108) < 13)
+    return { label: 'Cooperativa: reparto de melocotones (+35 €)', run: () => { state.money += 35; sfx.money(); toast('📦 Reparto entregado en la cooperativa: +35 €'); updateHUD(); } };
+  for (const p of freePeaches) if (p.active && dist2d(px, pz, p.x, p.z) < 4)
+    return { label: 'Recoger melocotón (+4 €)', run: () => {
+      p.active = false; p.obj.visible = false; p.respawn = 45;
+      state.money += 4; sfx.money(); toast('🍑 Melocotón recogido: +4 €', 1.8); updateHUD();
+    } };
+  let talker = null, td = 3;
+  for (const p of peds) {
+    if (p.fallen > 0) continue;
+    const d = dist2d(p.x, p.z, px, pz);
+    if (d < td) { td = d; talker = p; }
+  }
+  if (talker) return {
+    label: talker.isMohamed ? 'Hablar con Mohamed' : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
+    run: () => {
+      shout(talker, talker.isMohamed ? '¡Amego!' : talker.isBoss ? '¡A trabajar!' : talker.isWorker ? '¡Ojo con la carretilla!' : talker.isGuard ? 'Buenos días.' : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
+      sfx.shout();
+    },
+  };
+  return null;
+}
 function interact() {
   if (!state.playing || state.paused || introActive()) return;
   initAudio();
-  if (state.inCar) { exitCar(); return; }
-  const car = nearestCar();
-  if (car) { enterCar(car); return; }
-  if (dist2d(playerState.x, playerState.z, 18, 27) < 8) {
-    if (state.money >= 10 && state.health < 100) { state.money -= 10; state.health = 100; sfx.money(); toast('🛒 Salud recuperada en la tienda (-10 €)'); }
-    else toast(state.health >= 100 ? 'Estás en plena forma.' : 'Necesitas 10 € para comprar.');
-    return;
-  }
-  if (dist2d(playerState.x, playerState.z, -150, 150) < 13 && !currentStep()) {
-    state.money += 40; sfx.money(); toast('🫒 Reparto de aceite entregado desde la almazara: +40 €');
-    return;
-  }
-  if (dist2d(playerState.x, playerState.z, 150, 108) < 13 && !currentStep()) {
-    state.money += 35; sfx.money(); toast('📦 Reparto entregado en la cooperativa: +35 €');
-    return;
-  }
+  const action = contextAction();
+  if (action) action.run();
 }
 // --- Delitos: testigos, calor policial y botín ------------------------------
 // Cada delito suma «calor»: con testigos suma entero y sin testigos solo una
@@ -1686,20 +2207,21 @@ function breakProp(b, dirX, dirZ, byHand = false) {
   const names = { bin: 'un contenedor', crate: 'una caja', cone: 'un cono', lamp: 'una farola' };
   commitCrime(1.6, `Has roto ${names[b.kind]}. Vandalismo de pueblo.`, b.x, b.z);
 }
-// R: carterismo por la espalda o atraco a la tienda, según dónde estés
-function crimeInteract() {
+// Robo contextual (botón de Acción/E; R queda como alias en teclado):
+// carterismo solo por la espalda y atraco solo en el lateral de la tienda,
+// para que nunca se activen por accidente al pasar.
+function crimeInteract(mode = null) {
   if (!state.playing || state.paused || state.inCar || introActive()) return;
   initAudio();
-  let best = null, bd = 2.6;
-  for (const p of peds) {
-    if (p.fallen > 0 || p.robbedCd > 0) continue;
+  let best = null, bd = 2.7;
+  if (mode !== 'shop') for (const p of peds) {
+    if (p.fallen > 0 || p.robbedCd > 0 || !isBehindPed(p)) continue;
     const d = dist2d(p.x, p.z, playerState.x, playerState.z);
     if (d < bd) { bd = d; best = p; }
   }
   if (best) {
     best.robbedCd = 45;
-    const behind = Math.cos(Math.atan2(playerState.x - best.x, playerState.z - best.z) - best.heading) < -0.35;
-    if (behind && !best.isGuard && Math.random() < 0.78) {
+    if (!best.isGuard && Math.random() < 0.78) {
       const n = Math.round(rand(6, 26));
       addLoot(n); sfx.money();
       toast(`👜 Carterismo fino: +${n} € de botín. Ni se ha enterado.`, 3);
@@ -1711,7 +2233,7 @@ function crimeInteract() {
     }
     return;
   }
-  if (dist2d(playerState.x, playerState.z, 18, 27) < 9) {
+  if (mode !== 'pickpocket' && dist2d(playerState.x, playerState.z, 27.5, 31) < 5.5) {
     if (state.shopCd > 0) { toast('🛒 La tienda está en alerta tras el último atraco. Espera un poco.'); return; }
     state.shopCd = 100;
     const n = Math.round(rand(55, 125));
@@ -1720,7 +2242,7 @@ function crimeInteract() {
     commitCrime(6, `¡Atraco a la tienda! Botín: +${n} €. La alarma suena y la Guardia Civil viene.`, 18, 27, null, true);
     return;
   }
-  toast('R: acércate por detrás a alguien para el carterismo, o ve a la tienda para atracarla.');
+  toast('Acción/E: ponte a la espalda de alguien para el carterismo, o ve al lateral de la tienda para atracarla.');
 }
 function exitCar(force = false) {
   const car = state.inCar;
@@ -1774,6 +2296,7 @@ function resetProgress() {
   state.money = 60; state.health = 100; state.wanted = 0; state.heat = 0; state.loot = 0;
   state.sirenOn = false; state.shopCd = 0; state.bust = 0;
   state.mission = 0; state.step = 0; state.collected = 0; state.missionTimer = -1;
+  state.job = null; state.jobCd = 0; state.calibCd = 0;
   state.dialogQueue = []; state.dialogT = 0;
   $('dialog').classList.add('hidden'); $('choice').classList.add('hidden');
   $('death-screen').classList.add('hidden'); $('fade').style.opacity = 0;
@@ -2008,18 +2531,8 @@ function updatePlayer(dt, t) {
     }
   }
   const prompt = $('prompt');
-  const car = nearestCar();
-  if (car && !state.inCar) {
-    prompt.textContent = car.police && !car.owned ? 'E · Robar coche patrulla (2 ★)'
-      : car.driver ? 'E · Robar coche con conductor'
-      : car.owned ? 'Pulsa E para conducir' : 'E · Coger coche (no es tuyo…)';
-    prompt.classList.remove('hidden');
-  }
-  else if (dist2d(playerState.x, playerState.z, 18, 27) < 9) { prompt.textContent = 'E · Tienda: salud (10 €) · R · Atracar la tienda'; prompt.classList.remove('hidden'); }
-  else if (peds.some(p => p.fallen <= 0 && p.robbedCd <= 0 && dist2d(p.x, p.z, playerState.x, playerState.z) < 2.6)) {
-    prompt.textContent = 'F · Puñetazo · R · Carterismo (mejor por detrás)'; prompt.classList.remove('hidden');
-  }
-  else if (dist2d(playerState.x, playerState.z, -150, 150) < 13 && !currentStep()) { prompt.textContent = 'E · Almazara: reparto de aceite (+40 €)'; prompt.classList.remove('hidden'); }
+  const action = contextAction();
+  if (action) { prompt.textContent = 'E · ' + action.label; prompt.classList.remove('hidden'); }
   else prompt.classList.add('hidden');
 }
 function syncCarMesh(car, dt) {
@@ -2193,7 +2706,7 @@ function updatePeds(dt, t) {
       sp = 4.6;
     } else if (p.wait > 0) {
       p.wait -= dt;
-      if (p.wait <= 0) { const spot = pick(p.isMohamed ? MOHAMED_SPOTS : PED_SPOTS); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
+      if (p.wait <= 0) { const spot = pick(p.isMohamed ? MOHAMED_SPOTS : p.isWorker ? CALANDINA_SPOTS : PED_SPOTS); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
     } else {
       if (dist2d(p.x, p.z, p.tx, p.tz) < 2.2) p.wait = rand(1.5, 6);
       else { p.heading = angLerp(p.heading, Math.atan2(p.tx - p.x, p.tz - p.z), dt * 3.2); sp = p.speed; }
@@ -2375,19 +2888,52 @@ function updateZoneAndPoi() {
   }
 }
 const mm = $('minimap').getContext('2d');
+// Minimapa giratorio estilo GTA: el mundo rota con la cámara y el jugador
+// siempre mira hacia arriba; la N orbita por el borde para orientarse.
+// (El mapa completo de Tab sigue fijo, con el norte arriba.)
+function minimapDelta(dx, dz) {
+  // Delante de la cámara en el mundo: F = (-sin(camYaw), -cos(camYaw)).
+  // Derecha de la cámara: R = (cos(camYaw), -sin(camYaw)).
+  const cos = Math.cos(camYaw), sin = Math.sin(camYaw);
+  return [(dx * cos - dz * sin), (dx * sin + dz * cos)]; // [derecha, detrás]
+}
 function drawMinimap() {
   const S = 190, C = S / 2, scale = 0.62;
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  const toMap = (x, z) => {
+    const [right, behind] = minimapDelta(x - px, z - pz);
+    return [C + right * scale, C + behind * scale];
+  };
+  const poly = pts => {
+    mm.beginPath();
+    pts.forEach(([x, z], i) => { const [mx, my] = toMap(x, z); i ? mm.lineTo(mx, my) : mm.moveTo(mx, my); });
+    mm.closePath();
+  };
+  const rect = (x1, z1, x2, z2) => poly([[x1, z1], [x2, z1], [x2, z2], [x1, z2]]);
   mm.clearRect(0, 0, S, S);
   mm.save();
   mm.beginPath(); mm.arc(C, C, C - 2, 0, Math.PI * 2); mm.clip();
   mm.fillStyle = '#77894f'; mm.fillRect(0, 0, S, S);
-  mm.fillStyle = '#5f8f42'; mm.fillRect(C + (230 - px) * scale, 0, S, S);
-  const toMap = (x, z) => [C + (x - px) * scale, C + (z - pz) * scale];
+  mm.fillStyle = '#5f8f42'; rect(230, -520, 900, 620); mm.fill(); // huerta al este
   mm.strokeStyle = '#3d8ab5'; mm.lineWidth = 7; mm.lineCap = 'round';
   mm.beginPath(); [[300, -300], [292, 0], [292, 78], [215, 265], [70, 420]].forEach(([x, z], i) => { const [mx, my] = toMap(x, z); i ? mm.lineTo(mx, my) : mm.moveTo(mx, my); }); mm.stroke();
   mm.fillStyle = '#3d8ab5';
-  const [ex, ey] = toMap(28, 452); mm.beginPath(); mm.ellipse(ex, ey, 62, 42, 0, 0, Math.PI * 2); mm.fill();
+  const [ex, ey] = toMap(28, 452);
+  mm.beginPath(); mm.ellipse(ex, ey, 62, 42, camYaw, 0, Math.PI * 2); mm.fill();
+  { // La Calandina: explanada industrial con naves
+    mm.fillStyle = '#9aa5ad'; rect(CALANDINA.minX, CALANDINA.minZ, CALANDINA.maxX, CALANDINA.maxZ); mm.fill();
+    mm.fillStyle = '#dfe5e8'; rect(166, 311, 294, 351); mm.fill();
+    mm.strokeStyle = '#14532d'; mm.lineWidth = 2;
+    rect(CALANDINA.minX, CALANDINA.minZ, CALANDINA.maxX, CALANDINA.maxZ); mm.stroke();
+    const [lx, ly] = toMap(CALANDINA.cx, CALANDINA.cz);
+    if (lx > -40 && lx < S + 40 && ly > -20 && ly < S + 20) {
+      mm.font = 'bold 10px Arial'; mm.textAlign = 'center';
+      mm.fillStyle = 'rgba(255,252,240,.85)';
+      const w = mm.measureText('🍑 LA CALANDINA').width;
+      mm.fillRect(lx - w / 2 - 3, ly - 8, w + 6, 15);
+      mm.fillStyle = '#14532d'; mm.fillText('🍑 LA CALANDINA', lx, ly + 3);
+    }
+  }
   for (const [x1, z1, x2, z2, w, type] of ROADS) {
     mm.strokeStyle = type === 'track' ? '#b39b6d' : '#e8e2d2';
     mm.lineWidth = Math.max(2, w * scale * 0.8);
@@ -2395,8 +2941,10 @@ function drawMinimap() {
     mm.beginPath(); mm.moveTo(ax, ay); mm.lineTo(bx, by); mm.stroke();
   }
   const step = currentStep();
-  if (step) {
-    let [mx, my] = toMap(step.x, step.z);
+  const markerAt = step ? [step.x, step.z] : state.job
+    ? (state.job.stage === 0 ? [CALANDINA.pallet.x, CALANDINA.pallet.z] : [CALANDINA.load.x, CALANDINA.load.z]) : null;
+  if (markerAt) {
+    let [mx, my] = toMap(markerAt[0], markerAt[1]);
     const d = Math.hypot(mx - C, my - C);
     if (d > C - 16) { mx = C + (mx - C) / d * (C - 16); my = C + (my - C) / d * (C - 16); }
     mm.fillStyle = '#ffd166'; mm.strokeStyle = '#7a5210'; mm.lineWidth = 2;
@@ -2404,14 +2952,24 @@ function drawMinimap() {
     mm.fillStyle = '#7a5210'; mm.font = 'bold 11px Arial'; mm.textAlign = 'center'; mm.fillText('!', mx, my + 4);
   }
   for (const c of policeCars) if (c.active) { const [mx, my] = toMap(c.x, c.z); mm.fillStyle = Math.sin(performance.now() * 0.012) > 0 ? '#ff4444' : '#4466ff'; mm.beginPath(); mm.arc(mx, my, 5, 0, Math.PI * 2); mm.fill(); }
-  const heading = state.inCar ? state.inCar.heading : playerState.heading;
-  mm.save(); mm.translate(C, C); mm.rotate(Math.atan2(Math.sin(heading), -Math.cos(heading)) + Math.PI);
+  // Cono de visión y flecha del jugador: siempre hacia arriba
+  mm.fillStyle = 'rgba(255,255,255,.16)';
+  mm.beginPath(); mm.moveTo(C, C);
+  mm.arc(C, C, 46, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62); mm.closePath(); mm.fill();
+  mm.save(); mm.translate(C, C);
   mm.fillStyle = '#ffffff'; mm.strokeStyle = '#222'; mm.lineWidth = 1.6;
   mm.beginPath(); mm.moveTo(0, -11); mm.lineTo(7, 8); mm.lineTo(0, 4); mm.lineTo(-7, 8); mm.closePath(); mm.fill(); mm.stroke();
   mm.restore();
   mm.restore();
-  mm.fillStyle = '#fff'; mm.font = 'bold 15px Arial'; mm.textAlign = 'center';
-  mm.fillText('N', C, 19);
+  // La N gira por el borde según la orientación de la cámara
+  const [nr, nb] = minimapDelta(0, -1);
+  const nx = C + nr * (C - 15), ny = C + nb * (C - 15);
+  mm.fillStyle = 'rgba(10,14,28,.72)';
+  mm.beginPath(); mm.arc(nx, ny, 11, 0, Math.PI * 2); mm.fill();
+  mm.strokeStyle = 'rgba(255,255,255,.75)'; mm.lineWidth = 1.6; mm.stroke();
+  mm.fillStyle = '#fff'; mm.font = 'bold 13px Arial'; mm.textAlign = 'center'; mm.textBaseline = 'middle';
+  mm.fillText('N', nx, ny + 0.5);
+  mm.textBaseline = 'alphabetic';
 }
 function drawBigmap() {
   const c = $('bigmap'), g = c.getContext('2d');
@@ -2430,6 +2988,12 @@ function drawBigmap() {
     g.beginPath(); g.moveTo(sx(x1), sz(z1)); g.lineTo(sx(x2), sz(z2)); g.stroke();
   }
   g.fillStyle = '#d9c9a8'; g.fillRect(sx(-215), sz(-140), sx(205) - sx(-215), sz(95) - sz(-140));
+  g.fillStyle = '#9aa5ad'; g.fillRect(sx(CALANDINA.minX), sz(CALANDINA.minZ), sx(CALANDINA.maxX) - sx(CALANDINA.minX), sz(CALANDINA.maxZ) - sz(CALANDINA.minZ));
+  g.fillStyle = '#dfe5e8'; g.fillRect(sx(166), sz(311), sx(294) - sx(166), sz(351) - sz(311));
+  g.fillRect(sx(170), sz(381), sx(242) - sx(170), sz(415) - sz(381));
+  g.fillRect(sx(269), sz(384), sx(335) - sx(269), sz(416) - sz(384));
+  g.strokeStyle = '#14532d'; g.lineWidth = 2.5;
+  g.strokeRect(sx(CALANDINA.minX), sz(CALANDINA.minZ), sx(CALANDINA.maxX) - sx(CALANDINA.minX), sz(CALANDINA.maxZ) - sz(CALANDINA.minZ));
   g.font = 'bold 15px Arial'; g.textAlign = 'center';
   const label = (x, z, txt, color = '#2c2416') => { g.fillStyle = 'rgba(255,252,240,.78)'; const w = g.measureText(txt).width; g.fillRect(sx(x) - w / 2 - 4, sz(z) - 12, w + 8, 19); g.fillStyle = color; g.fillText(txt, sx(x), sz(z) + 3); };
   label(0, 4, 'PLAZA DE ESPAÑA'); label(-84, -34, 'Centro Buñuel'); label(158, -92, 'Templo del Pilar');
@@ -2437,6 +3001,7 @@ function drawBigmap() {
   label(-222, -128, 'Monte Calvario'); label(212, 238, 'Los Arcos'); label(288, 62, 'Puente Nuevo');
   label(28, 452, 'EMBALSE'); label(-392, -288, 'DESIERTO'); label(400, 90, 'HUERTA · melocotón');
   label(-150, 168, 'ALMAZARA · aceite'); label(-330, 250, 'OLIVARES');
+  label(CALANDINA.cx, CALANDINA.cz, '🍑 LA CALANDINA', '#14532d');
   label(-380, 130, 'N-211'); label(430, 140, 'N-420'); label(-140, -330, 'A-1407 Andorra'); label(420, 380, 'A-226 Mas de las Matas');
   const step = currentStep();
   if (step) { g.fillStyle = '#ffd166'; g.strokeStyle = '#7a5210'; g.lineWidth = 2.5; g.beginPath(); g.arc(sx(step.x), sz(step.z), 13, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = '#7a5210'; g.font = 'bold 16px Arial'; g.fillText('!', sx(step.x), sz(step.z) + 5); }
@@ -2489,6 +3054,7 @@ function animate(now) {
     updateTraffic(dt);
     updatePeds(dt, t);
     updatePolice(dt, t);
+    updateCalandina(dt, t);
     updateMissions(dt);
     updateZoneAndPoi();
     if (state.health < 100 && state.wanted === 0 && !introActive()) state.health = Math.min(100, state.health + dt * 0.55);
@@ -2502,7 +3068,7 @@ function animate(now) {
     const a = t * 0.07;
     camera.position.set(Math.sin(a) * 85, 34 + Math.sin(t * 0.16) * 6, 10 + Math.cos(a) * 85);
     camera.lookAt(0, 7, -8);
-    updateTraffic(dt); updatePeds(dt, t);
+    updateTraffic(dt); updatePeds(dt, t); updateCalandina(dt, t);
   }
   if (marker.visible) {
     ringM.scale.setScalar(1 + Math.sin(t * 4) * 0.13);
@@ -2526,4 +3092,8 @@ function animate(now) {
 requestAnimationFrame(animate);
 export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, colliders, cars, peds, peachTrees,
   state, playerState, punch, commitCrime, enterCar, exitCar, crimeInteract, breakables, breakProp, toggleSiren, startGame,
-  intro, mohamed, startIntro, chooseIntro, updateIntro };
+  intro, mohamed, startIntro, chooseIntro, updateIntro,
+  CALANDINA, forklifts, beltPeaches, updateCalandina, startCalandinaJob, calibratePress,
+  contextAction, interact, collectMissionPickup, currentStep, startMission, completeStep, updateMissions,
+  minimapDelta, drawMinimap, drawBigmap, setCamYaw: v => { camYaw = v; }, get camYaw() { return camYaw; },
+  get calandinaTruck() { return calandinaTruck; } };

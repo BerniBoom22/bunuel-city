@@ -36,9 +36,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0b1020;font-family:
 #touch{position:absolute;inset:0;z-index:6;pointer-events:none}
 #joystick{position:absolute;left:26px;bottom:96px;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.45);pointer-events:auto}
 #joystick-knob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.55);transform:translate(-50%,-50%)}
-#touch-buttons{position:absolute;right:20px;bottom:84px;display:grid;grid-template-columns:repeat(2,62px);gap:12px;pointer-events:auto}
+#touch-buttons{position:absolute;right:20px;bottom:84px;display:grid;grid-template-columns:80px 62px;gap:12px;pointer-events:auto;align-items:center}
 #touch-buttons button{width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(10,14,28,.6);color:#fff;font-size:21px;font-weight:800}
 #touch-buttons button:active{background:rgba(255,209,102,.75);color:#222}
+#touch-buttons button[data-btn="action"]{width:80px;height:80px;font-size:34px;background:rgba(20,83,45,.78);border-color:#ffd166}
 #start-screen,#pause-screen{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(8,10,24,.42),rgba(8,10,24,.78));overflow-y:auto;padding:16px}
 .panel{text-align:center;max-width:640px;width:100%;background:rgba(10,14,30,.82);border:1px solid rgba(255,209,102,.4);border-radius:20px;padding:30px 34px;box-shadow:0 24px 60px rgba(0,0,0,.6);backdrop-filter:blur(6px)}
 .small-panel{max-width:420px}
