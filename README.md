@@ -297,3 +297,29 @@ README.md    Este archivo
 
 Código libre para aprender y trastear. Calanda, Buñuel y sus lugares
 pertenecen a su gente; este juego es un homenaje.
+
+
+## Paquete gráfico 🎨
+
+Menos poligonal y con más detalle, todo procedural (sin assets externos):
+
+- **Personajes redondeados**: cuerpos de cápsula, cabeza esférica con ojos, cejas,
+  nariz, boca y orejas, pelo con volumen (rizado el de Mohamed), manos y zapatos
+  con suela. Perros redondeados con hocico, orejas y trufa.
+- **Vehículos curvados**: carrocerías por perfil extruido con bisel, cristales
+  semirreflectantes, ruedas con neumático, llanta, radios y tapacubos, faros
+  ovalados y retrovisores. También furgonetas, autobús, camiones, tractores
+  (guardabarros en arco), motos y bicis.
+- **Edificios con textura** generada por canvas: enfoscado con manchas, ladrillo
+  visto, sillería de piedra, tejas árabes, marcos de ventana y puerta, toldos a
+  rayas y chapa nervada en las naves de La Calandina.
+- **Suelo y naturaleza**: asfalto, aceras de baldosas con bordillos, plaza
+  enlosada, caminos de tierra, hierba con textura, árboles de copa redondeada
+  con ruido (melocotoneros, olivos, pinos en pisos) y agua con brillo en
+  movimiento en ríos y embalse.
+- **Luz y ambiente**: cúpula de cielo con degradado, amaneceres/atardeceres
+  dorados, halo del sol y de las farolas, nubes con volumen y sombras suaves.
+- **Efectos**: polvo al derrapar, salpicaduras al vadear, hojas cayendo, humo
+  de chimeneas y de coches dañados.
+- **Calidad gráfica** Alta/Media/Baja en el menú de pausa (guardada); si el FPS
+  cae, el juego baja un escalón solo para seguir fluido en el móvil.
