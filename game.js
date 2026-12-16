@@ -21,6 +21,8 @@ function angLerp(a, b, t) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d 
 
 const SAVE_KEY = 'bunuel-city-v1';
 const MUTE_KEY = 'bunuel-city-muted';
+const MISSION_BOX_KEY = 'bunuel-city-mission-box';
+function loadMissionBox() { try { return localStorage.getItem(MISSION_BOX_KEY) === '1'; } catch (e) { return false; } }
 function loadMuted() { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { return false; } }
 const state = {
   playing: false, paused: false, bigmap: false, muted: loadMuted(),
@@ -30,8 +32,11 @@ const state = {
   heat: 0, loot: 0, punchT: 0, punchCd: 0, sirenOn: false, shopCd: 0, recklessT: 0, recklessMsgT: 0,
   mohamedDone: false, // escena inicial del cigarro ya superada
   job: null, jobCd: 0, calibCd: 0, // turno repetible en La Calandina y minijuego de calibrado
+  missionBoxOpen: loadMissionBox(), // objetivo oculto por defecto; 📜/J lo despliega
+  eyes: new Set(), photos: new Set(), playTime: 0, // coleccionables y progreso
+  radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0,
 };
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time, mohamed: state.mohamedDone })); } catch (e) {} }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time, mohamed: state.mohamedDone, eyes: [...state.eyes], photos: [...state.photos], playTime: Math.round(state.playTime), fishCaught: state.fishCaught, drumPlays: state.drumPlays, petancaWins: state.petancaWins, racesDone: state.racesDone })); } catch (e) {} }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
 
 const canvas = $('game');
@@ -1173,7 +1178,8 @@ function makeCar(color, { police = false, van = false, tractor = false } = {}) {
     g.add(box(0.52, 0.24, 0.12, headMat, s * (W / 2 - 0.38), tractor ? 1.35 : 0.82, L / 2 + 0.03, false));
     g.add(box(0.5, 0.22, 0.12, tailMat, s * (W / 2 - 0.38), 0.86, -L / 2 - 0.03, false));
   }
-  const plate = sign('TE-1900-B', 1.15, 0.3, { bg: '#ffffff', fg: '#1a1a1a', border: '#1a1a1a', font: 'bold 84px Arial,sans-serif' });
+  const plateText = `${1000 + Math.floor(srand() * 9000)} ${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(srand() * 20)]}${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(srand() * 20)]}${'BCDFGHJKLMNPRSTVWXYZ'[Math.floor(srand() * 20)]}`;
+  const plate = sign(plateText, 1.15, 0.3, { bg: '#ffffff', fg: '#1a1a1a', border: '#1a1a1a', font: 'bold 84px Arial,sans-serif' });
   plate.position.set(0, 0.48, -L / 2 - 0.14); plate.rotation.y = Math.PI; g.add(plate);
   const wheels = [], frontPivots = [];
   const wheelGeo = new THREE.CylinderGeometry(0.37, 0.37, 0.3, 16);
@@ -1767,6 +1773,513 @@ function spawnParticles(x, y, z, color, n = 14, speed = 4, life = 1.1, gravity =
   }
 }
 
+// --- Mundo vivo y detallado + coleccionables --------------------------------
+// Prioridad: mundo libre. Vecinos con rutinas, perros, niños, abuelos,
+// terrazas, detalle urbano, pájaros, luces de Navidad, actividades tranquilas
+// y 30 ojos de Buñuel 👁 escondidos. Todo procedural y con culling por
+// distancia para cuidar el rendimiento en móvil.
+
+// Coleccionables: ojos de Buñuel flotando y girando (guiño a «Un perro andaluz»)
+const EYES = [
+  ['plaza', 'Plaza de España', 0, 18], ['cbc', 'Plaza de España', -84, -4],
+  ['casa-bunuel', 'Plaza de España', -40, -6], ['tienda', 'Plaza de España', 18, 24],
+  ['hoya', 'Casco histórico', -152, 38], ['arco', 'Casco histórico', -116, 44],
+  ['nevera', 'Casco histórico', 48, 30], ['cultura', 'Casco histórico', -66, -92],
+  ['pilar', 'Pilar y castillo', 146, -58], ['castillo', 'Pilar y castillo', 176, -100],
+  ['toros', 'Pilar y castillo', 166, 40], ['calvario', 'Calvario', -222, -114],
+  ['memorial', 'Calvario', -196, -88], ['huerta', 'Huerta y cooperativa', 400, 60],
+  ['cooperativa', 'Huerta y cooperativa', 150, 108], ['puente', 'Huerta y cooperativa', 288, 78],
+  ['almazara', 'Olivares y aceite', -150, 144], ['olivar', 'Olivares y aceite', -280, 230],
+  ['arcos', 'Los Arcos y embalse', 202, 222], ['embalse-orilla', 'Los Arcos y embalse', 178, 438],
+  ['presa', 'Los Arcos y embalse', 28, 356], ['desierto', 'Desierto', -392, -262],
+  ['calandina-puerta', 'La Calandina', 330, 365], ['calandina-muelle', 'La Calandina', 222, 358],
+  ['calandina-linea', 'La Calandina', 258, 386], ['alcaniz-plaza', 'Alcañiz 🥙', 800, 4],
+  ['alcaniz-oeste', 'Alcañiz 🥙', 782, -18], ['alcaniz-este', 'Alcañiz 🥙', 818, -18],
+  ['alcaniz-sur', 'Alcañiz 🥙', 800, 18], ['n420', 'Carreteras', 430, 112],
+].map(([id, zone, x, z]) => ({ id, zone, x, z }));
+const eyeObjs = [];
+function makeEye() {
+  const g = new THREE.Group();
+  const white = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 12), mat(0xf8f4ea, 0.3));
+  white.scale.set(1.35, 0.82, 0.62); white.castShadow = true; g.add(white);
+  const iris = new THREE.Mesh(new THREE.CircleGeometry(0.3, 18),
+    new THREE.MeshStandardMaterial({ color: 0x2c6e9e, emissive: 0x1c4a73, emissiveIntensity: 0.7, roughness: 0.3 }));
+  iris.position.z = 0.4; g.add(iris);
+  const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.15, 14), mat(0x101418, 0.3));
+  pupil.position.z = 0.42; g.add(pupil);
+  const glint = new THREE.Mesh(new THREE.CircleGeometry(0.055, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  glint.position.set(0.1, 0.1, 0.44); g.add(glint);
+  const lid = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.07, 8, 24), mat(0xc98a5e, 0.8));
+  lid.scale.set(1.25, 0.78, 1); g.add(lid);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.045, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.75 }));
+  halo.rotation.x = Math.PI / 2.4; g.add(halo);
+  return g;
+}
+for (const e of EYES) {
+  const obj = makeEye();
+  obj.position.set(e.x, groundHeight(e.x, e.z) + 1.8, e.z);
+  scene.add(obj);
+  eyeObjs.push({ ...e, obj, baseY: obj.position.y });
+}
+function syncEyes() {
+  for (const e of eyeObjs) e.obj.visible = !state.eyes.has(e.id);
+  const el = $('eyes');
+  if (el) el.textContent = `👁 ${state.eyes.size}/${EYES.length}`;
+}
+function collectEye(e) {
+  if (state.eyes.has(e.id)) return false;
+  state.eyes.add(e.id);
+  e.obj.visible = false;
+  sfx.collect();
+  spawnParticles(e.x, e.baseY, e.z, 0xffd166, 18, 3.2, 1.1);
+  spawnParticles(e.x, e.baseY, e.z, 0x7fc8e8, 10, 2.4, 0.9);
+  if (state.eyes.size >= EYES.length) {
+    state.money += 500; sfx.mission();
+    toast('👁 ¡Los 30 ojos de Buñuel! El pueblo entero te mira… +500 €. Eres leyenda de Buñuel City.', 6);
+  } else toast(`👁 Ojo de Buñuel recogido (${state.eyes.size}/${EYES.length}) · ${e.zone}`, 3);
+  save(); updateHUD();
+  return true;
+}
+function updateEyes(dt, t) {
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  for (const e of eyeObjs) {
+    if (state.eyes.has(e.id)) continue;
+    const d = dist2d(px, pz, e.x, e.z);
+    e.obj.visible = d < 190; // culling: solo se dibujan los cercanos
+    if (!e.obj.visible) continue;
+    e.obj.rotation.y += dt * 1.6;
+    e.obj.position.y = e.baseY + Math.sin(t * 2.2 + e.x * 0.1) * 0.28;
+    if (d < 3.4 && state.playing && !introActive()) collectEye(e);
+  }
+}
+
+// Detalle urbano: terrazas, tiendas con nombre, ropa tendida, macetas, grafiti
+function terrace(cx, cz, rot, umbrellaColor) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const lx = -4.5 + i * 3, lz = (i % 2) * 2.6 - 1.3;
+    g.add(cyl(0.62, 0.62, 0.08, mat(0xf2f0e6, 0.6), lx, 0.78, lz, 14));
+    g.add(cyl(0.06, 0.06, 0.78, MAT.metal, lx, 0.39, lz, 8));
+    g.add(cyl(0.05, 0.05, 2.5, MAT.metal, lx, 1.25, lz, 8));
+    const um = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.62, 10), mat(umbrellaColor, 0.85));
+    um.position.set(lx, 2.62, lz); um.castShadow = true; g.add(um);
+    for (const s of [-1, 1]) {
+      g.add(box(0.52, 0.08, 0.52, mat(0x8a6a44), lx + s * 0.95, 0.48, lz, false));
+      g.add(box(0.52, 0.62, 0.08, mat(0x8a6a44), lx + s * 1.2, 0.82, lz, false));
+    }
+    g.add(cyl(0.09, 0.11, 0.24, mat(0xf7b267, 0.4), lx + 0.25, 0.95, lz + 0.18, 8)); // caña / café
+  }
+  g.position.set(cx, groundHeight(cx, cz), cz); g.rotation.y = rot;
+  scene.add(g);
+  return g;
+}
+terrace(-24, 22, 0, 0xb23a48); terrace(48, 20, 0.2, 0x2a7f62);
+terrace(-140, 24, 0, 0xe9c46a); terrace(792, 24, 0, 0xd96c4f);
+for (const [x, z, rot, name, bg] of [
+  [-58, 2, Math.PI, 'PANADERÍA · HORNO DE LEÑA', '#8a5a2b'], [62, 2, Math.PI, 'PELUQUERÍA MARI', '#7a3b69'],
+  [-104, -18, 0, 'ESTANCO', '#5a3d1e'], [104, -18, 0, 'FERRETERÍA', '#33415c'],
+  [-140, 14, Math.PI, 'CARNICERÍA', '#8c2f26'], [128, 14, Math.PI, 'PAPELERÍA', '#274156'],
+  [776, -34, 0, 'BAR LOS KEBABS', '#7a1f2b'], [824, 28, Math.PI, 'HELADERÍA', '#2a7f8c'],
+]) {
+  const s = sign(name, 7.5, 1.25, { bg, fg: '#ffffff', border: '#f5efe0', font: 'bold 58px Arial,sans-serif' });
+  s.position.set(x, 4.1, z); s.rotation.y = rot; scene.add(s);
+  const aw = box(7.6, 0.12, 2, mat(0xb23a48), x, 3.15, z + (rot === 0 ? 1 : -1));
+  aw.rotation.x = rot === 0 ? 0.3 : -0.3; scene.add(aw);
+}
+// Ropa tendida y macetas instanciadas (detalle sin castigar el móvil)
+{
+  const dummy = new THREE.Object3D();
+  const instancedMesh = (geo, material, items) => {
+    const im = new THREE.InstancedMesh(geo, material, items.length);
+    items.forEach((it, i) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
+      dummy.scale.set(it.sx || 1, it.sy || 1, it.sz || 1);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+      if (it.color) im.setColorAt(i, new THREE.Color(it.color));
+    });
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    scene.add(im);
+    return im;
+  };
+  const clothColors = [0xf2f0e6, 0x7fc8e8, 0xe9c46a, 0xd96c8a, 0x8be26b, 0xf59b4c];
+  const lines = [], cloths = [];
+  for (let i = 0; i < 14; i++) {
+    const x = -150 + i * 21 + srange(-4, 4), z = pick([-16, 8]) + srange(-2, 2), y = srange(5.5, 8.5);
+    lines.push({ x, y, z, rz: Math.PI / 2 });
+    for (let j = 0; j < 4; j++)
+      cloths.push({ x: x - 2.6 + j * 1.7, y: y - 0.65, z, sy: srange(0.9, 1.5),
+        color: clothColors[(i + j) % clothColors.length] });
+  }
+  instancedMesh(new THREE.CylinderGeometry(0.02, 0.02, 7, 5), MAT.metal, lines);
+  instancedMesh(new THREE.BoxGeometry(1.05, 1, 0.05),
+    new THREE.MeshStandardMaterial({ roughness: 0.95 }), cloths);
+  const pots = [], bushes = [], flowers = [];
+  for (let i = 0; i < 42; i++) {
+    const spots = [[-34, 24], [30, 24], [-70, -2], [66, -2], [-120, 18], [800, 22], [-152, 18], [18, 24]];
+    const [sx, sz] = spots[i % spots.length];
+    const x = sx + srange(-9, 9), z = sz + srange(-3, 3), gy = groundHeight(x, z);
+    pots.push({ x, y: gy + 0.25, z });
+    bushes.push({ x, y: gy + 0.72, z });
+    for (let j = 0; j < 3; j++)
+      flowers.push({ x: x + srange(-0.3, 0.3), y: gy + srange(0.85, 1.05), z: z + srange(-0.3, 0.3),
+        color: pick([0xd94f6a, 0xe63946, 0xf2f0e6]) });
+  }
+  instancedMesh(new THREE.CylinderGeometry(0.34, 0.26, 0.5, 10), mat(0xb05a32), pots);
+  instancedMesh(new THREE.SphereGeometry(0.42, 10, 8), mat(0x3f7d3a, 0.95), bushes);
+  instancedMesh(new THREE.SphereGeometry(0.11, 8, 6),
+    new THREE.MeshStandardMaterial({ roughness: 0.8 }), flowers);
+  // Grafiti surrealista de Buñuel en una pared de la Calle Mayor
+  const mural = box(13, 6.5, 0.35, mat(0x2c3550), -96, 3.25, 10.5);
+  scene.add(mural); addCollider(-96, 10.5, 6.7, 0.5);
+  const mEye = makeEye(); mEye.scale.setScalar(2.6); mEye.position.set(-99, 3.9, 10.1); mEye.rotation.y = Math.PI; scene.add(mEye);
+  const mSign = sign(['BUÑUEL', '1900 · CALANDA'], 6.4, 2.6, { bg: '#2c3550', fg: '#ffd166', border: '#ffd166', font: 'bold 64px Georgia,serif' });
+  mSign.position.set(-91.5, 3.9, 10.25); mSign.rotation.y = Math.PI; scene.add(mSign);
+}
+// Luces de Navidad sobre la plaza y la Calle Mayor (instanciadas, brillan de noche)
+let christmasLights = null;
+{
+  const pts = [];
+  const garland = (x1, z1, x2, z2, y) => {
+    const n = Math.max(8, Math.floor(dist2d(x1, z1, x2, z2) / 1.6));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      pts.push([lerp(x1, x2, t), y - Math.sin(t * Math.PI) * 1.1, lerp(z1, z2, t)]);
+    }
+  };
+  garland(-30, 18, 30, 18, 8.5); garland(-30, -8, 30, -8, 8.5);
+  garland(-30, 18, -30, -8, 8.5); garland(30, 18, 30, -8, 8.5);
+  for (let x = -140; x < 140; x += 28) garland(x, -14, x + 14, 4, 7.6);
+  garland(776, 16, 824, 16, 7.5); garland(776, -30, 824, -30, 7.5);
+  const geo = new THREE.SphereGeometry(0.14, 8, 6);
+  const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 });
+  christmasLights = new THREE.InstancedMesh(geo, material, pts.length);
+  const dummy = new THREE.Object3D(), colors = [0xffd166, 0xff6b6b, 0x7fc8e8, 0x8be26b, 0xf2a7d8];
+  pts.forEach(([x, y, z], i) => {
+    dummy.position.set(x, y, z); dummy.updateMatrix();
+    christmasLights.setMatrixAt(i, dummy.matrix);
+    christmasLights.setColorAt(i, new THREE.Color(colors[i % colors.length]));
+  });
+  christmasLights.instanceMatrix.needsUpdate = true;
+  if (christmasLights.instanceColor) christmasLights.instanceColor.needsUpdate = true;
+  scene.add(christmasLights);
+}
+// Pájaros dando vueltas sobre el pueblo y el embalse
+const birds = [];
+for (let i = 0; i < 16; i++) {
+  const g = new THREE.Group();
+  const wingMat = mat(0x33415c, 0.9);
+  const wl = box(1.15, 0.05, 0.34, wingMat, -0.58, 0, 0, false);
+  const wr = box(1.15, 0.05, 0.34, wingMat, 0.58, 0, 0, false);
+  const body = box(0.24, 0.2, 0.72, mat(0xe8e2d2), 0, 0, 0, false);
+  g.add(wl, wr, body); scene.add(g);
+  birds.push({ g, wl, wr, cx: pick([0, 40, 800, -220]), cz: pick([0, 400, -10, -120]),
+    r: rand(35, 95), h: rand(38, 72), a: rand(0, 6.28), sp: rand(0.05, 0.11) * (i % 2 ? 1 : -1), ph: rand(0, 6) });
+}
+
+// Vecinos extra con rutinas: niños jugando, abuelos sentados, gente en terrazas
+const seatedPeds = [], kidPeds = [], dogs = [];
+function addLivingPed(x, z, opts, extra = {}) {
+  const p = makePerson(opts);
+  p.group.position.set(x, groundHeight(x, z), z);
+  scene.add(p.group);
+  const bubble = makeBubble(); p.group.add(bubble);
+  const ped = { ...p, bubble, shoutT: 0, hits: 0, stagger: 0, robbedCd: 0, isGuard: false,
+    x, z, tx: x, tz: z, heading: rand(0, 6.28), speed: rand(1.1, 1.8), wait: rand(0, 3),
+    scared: 0, fallen: 0, chatCd: rand(4, 14), ...extra };
+  peds.push(ped);
+  return ped;
+}
+for (let i = 0; i < 6; i++) {
+  const kid = addLivingPed(rand(-18, 18), rand(8, 24), {
+    skin: pick([0xe8b48c, 0xd99e72, 0xa06a42]), shirt: pick([0xe63946, 0xf1c40f, 0x2a9d8f, 0x7fc8e8]),
+    pants: pick([0x2c3e63, 0xe67e22]), hair: pick([0x2a1c10, 0x14100c]),
+  }, { isKid: true, speed: rand(2.6, 3.6) });
+  kid.group.scale.setScalar(0.68);
+  kidPeds.push(kid);
+}
+const kidBall = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), mat(0xf2f0e6, 0.55));
+kidBall.castShadow = true; kidBall.position.set(6, 0.42, 16); scene.add(kidBall);
+const SEATS = [
+  [-12, 20, Math.PI], [12, 20, Math.PI], [-26, 23.5, Math.PI], [-20, 23.5, Math.PI],
+  [44, 21.5, Math.PI], [52, 21.5, Math.PI], [-144, 25.5, Math.PI], [796, 25.5, Math.PI],
+];
+SEATS.forEach(([x, z, heading], i) => {
+  // banco sencillo bajo cada sentado
+  const bench = new THREE.Group();
+  bench.add(box(2.2, 0.12, 0.62, mat(0x8a6a44), 0, 0.55, 0));
+  bench.add(box(2.2, 0.55, 0.1, mat(0x8a6a44), 0, 0.95, 0.34));
+  for (const s of [-0.9, 0.9]) bench.add(box(0.12, 0.55, 0.55, MAT.metal, s, 0.28, 0));
+  bench.position.set(x, groundHeight(x, z), z); bench.rotation.y = heading + Math.PI;
+  scene.add(bench);
+  const elder = addLivingPed(x, z, {
+    skin: pick([0xe8b48c, 0xd99e72]), shirt: pick([0x6b7a8f, 0x8a6a44, 0x5a6e5a, 0x7a5a7a]),
+    pants: pick([0x4a4a4a, 0x2c3e63]), hair: 0xd8d8d8, hat: i % 3 === 0 ? 0x8a6a44 : null, dress: i % 2 === 0,
+  }, { isElder: true, seat: { x, z, heading }, speed: 1.0 });
+  seatedPeds.push(elder);
+});
+// Perros que acompañan a algunos vecinos
+function makeDog(color) {
+  const g = new THREE.Group();
+  g.add(box(0.78, 0.42, 0.36, mat(color, 0.95), 0, 0.52, 0));
+  g.add(box(0.36, 0.34, 0.34, mat(color, 0.95), 0, 0.72, 0.5));
+  g.add(box(0.2, 0.16, 0.28, mat(0xe8dcc4), 0, 0.62, 0.78, false));
+  for (const s of [-1, 1]) g.add(box(0.1, 0.28, 0.16, mat(color), s * 0.16, 0.95, 0.42, false));
+  const tail = box(0.09, 0.09, 0.5, mat(color), 0, 0.72, -0.55, false);
+  tail.rotation.x = -0.7; g.add(tail);
+  const legs = [];
+  for (const [lx, lz] of [[-0.14, 0.28], [0.14, 0.28], [-0.14, -0.28], [0.14, -0.28]]) {
+    const leg = box(0.11, 0.42, 0.11, mat(color), lx, 0.21, lz, false);
+    g.add(leg); legs.push(leg);
+  }
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scene.add(g);
+  return { g, tail, legs, x: 0, z: 0, heading: 0, ph: rand(0, 6) };
+}
+{
+  const owners = peds.filter(p => !p.isGuard && !p.isMohamed && !p.isKebabOwner && !p.isKid && !p.isElder && !p.isWorker && !p.isBoss);
+  for (let i = 0; i < 6 && i < owners.length; i++) {
+    const dog = makeDog(pick([0x8a6a44, 0x2b2b2b, 0xd9c9a8, 0xb05a32, 0xf2f0e6]));
+    dog.owner = owners[i * 3 % owners.length];
+    dog.x = dog.owner.x + 1.5; dog.z = dog.owner.z + 1.5;
+    dogs.push(dog);
+  }
+}
+// Rutinas según la hora: mañana de recados, tarde de plaza, noche a casa
+const HOME_SPOTS = [[-60, 40], [70, 34], [-130, -30], [120, -26], [-40, -70], [40, -80], [-180, 20], [160, 70]];
+function routineSpot(p) {
+  const h = state.time;
+  if (p.isKid) return h >= 8 && h < 21 ? [rand(-20, 20), rand(6, 26)] : pick(HOME_SPOTS);
+  if (p.isAlcaniz) return h >= 22 || h < 7 ? [800 + rand(-34, 34), rand(-40, 30)] : pick(ALCANIZ_SPOTS);
+  if (p.isWorker || p.isBoss) return pick(CALANDINA_SPOTS);
+  if (h >= 22.5 || h < 6.5) return pick(HOME_SPOTS); // a casa, que mañana madruga el pueblo
+  if (h < 10) return pick([[18, 24], [-24, 22], [96, -26], [0, 16], [-84, -4]]); // tienda, bar, farmacia, CBC
+  if (h < 14) return pick(PED_SPOTS);
+  if (h < 21) return pick([[0, 16], [-24, 22], [48, 20], [-152, 30], [0, 26], [-70, -10], [70, -8]]); // plaza y terrazas
+  return pick([[0, 16], [-70, -10], [70, -8], [-116, 24]]);
+}
+const CHAT_LINES = ['¿Has visto el ojo del CBC? 👁', 'Este año el melocotón viene dulce.',
+  'En La Calandina no paran ni un minuto.', '¿Un café en la terraza?', 'El cierzo hoy pega fuerte.',
+  'Mi nieto toca el tambor que da gusto.', '¿Has ido a por un kebab a Alcañiz? 🥙',
+  'Buñuel habría rodado aquí una escena rara.', 'La huerta está preciosa.', '¡Aúpa Calanda!'];
+
+// Actividades tranquilas de mundo libre
+const FISH_SPOTS = [{ x: 178, z: 438, name: 'orilla del embalse' }, { x: 34, z: 362, name: 'presa del embalse' }];
+const DRUM_SPOT = { x: 8, z: 16 };
+{ // tambor grande de la plaza, listo para redoblar
+  const g = new THREE.Group();
+  g.add(cyl(0.95, 0.95, 1.05, mat(0x7a1f2b), 0, 0.85, 0, 20));
+  g.add(cyl(0.98, 0.98, 0.1, mat(0xf2ead6), 0, 1.42, 0, 20));
+  for (const s of [-1, 1]) {
+    const stick = cyl(0.05, 0.05, 1.3, mat(0xc9a86a), s * 0.45, 1.85, 0, 6);
+    stick.rotation.z = s * 0.55; g.add(stick);
+    g.add(box(0.12, 0.85, 0.12, MAT.metal, s * 0.7, 0.42, 0));
+  }
+  const s = sign('TOCA EL TAMBOR 🥁', 4.6, 1, { bg: '#7a1f2b', fg: '#fff', border: '#ffd166', font: 'bold 56px Arial,sans-serif' });
+  s.position.set(0, 2.5, 0); g.add(s);
+  g.position.set(DRUM_SPOT.x, 0, DRUM_SPOT.z); scene.add(g);
+  addCollider(DRUM_SPOT.x, DRUM_SPOT.z, 1.1, 1.1);
+}
+const PHOTO_SPOTS = [
+  { id: 'plaza', name: 'Plaza de España e iglesia sin torre', x: 0, z: 30 },
+  { id: 'arcos', name: 'Acueducto de Los Arcos', x: 196, z: 218 },
+  { id: 'embalse', name: 'Embalse al atardecer', x: 172, z: 432 },
+  { id: 'calvario', name: 'Calanda desde el Monte Calvario', x: -216, z: -108 },
+  { id: 'pilar', name: 'Templo del Pilar y castillo', x: 146, z: -52 },
+  { id: 'alcaniz', name: 'Alcañiz y sus kebabs 🥙', x: 800, z: 16 },
+];
+for (const ph of PHOTO_SPOTS) {
+  const g = new THREE.Group();
+  g.add(cyl(0.07, 0.07, 2.4, MAT.metal, 0, 1.2, 0, 8));
+  const s = sign('📸 FOTO', 2.6, 0.95, { bg: '#1c2438', fg: '#ffd166', border: '#ffd166', font: 'bold 62px Arial,sans-serif' });
+  s.position.y = 2.7; g.add(s);
+  g.position.set(ph.x, groundHeight(ph.x, ph.z), ph.z);
+  scene.add(g);
+}
+const PETANCA = { x: -140, z: 44 };
+{
+  scene.add(box(16, 0.12, 5, MAT.sand, PETANCA.x, 0.08, PETANCA.z, false));
+  const s = sign('PETANCA 🎯', 4.2, 1, { bg: '#3d5a1e', fg: '#fff', border: '#ffd166', font: 'bold 58px Arial,sans-serif' });
+  s.position.set(PETANCA.x, 2.2, PETANCA.z - 3.4); scene.add(s);
+}
+const petancaBall = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), mat(0xb9c0c8, 0.3));
+petancaBall.castShadow = true; petancaBall.visible = false; scene.add(petancaBall);
+const RACE = { start: { x: 24, z: 34 }, points: [[-116, 44], [-84, -6], [0, 16], [120, 30], [24, 34]], idx: -1, t: 0, best: 0 };
+{
+  const s = sign(['🏁 CARRERA', 'TRANQUILA'], 5, 1.9, { bg: '#14532d', fg: '#fff', border: '#ffd166', font: 'bold 58px Arial,sans-serif' });
+  s.position.set(RACE.start.x, 3.1, RACE.start.z); scene.add(s);
+  scene.add(cyl(0.08, 0.08, 3.4, MAT.metal, RACE.start.x - 2.4, 1.7, RACE.start.z, 8));
+  scene.add(cyl(0.08, 0.08, 3.4, MAT.metal, RACE.start.x + 2.4, 1.7, RACE.start.z, 8));
+}
+const raceMarker = new THREE.Group();
+{
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.32, 10, 32), new THREE.MeshBasicMaterial({ color: 0x51d88a }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.6; raceMarker.add(ring);
+  const beam2 = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 36, 18, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x51d88a, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+  beam2.position.y = 18; raceMarker.add(beam2);
+  raceMarker.visible = false; scene.add(raceMarker);
+}
+// Caña de pescar en la mano durante la pesca
+const fishingRod = new THREE.Group();
+{
+  const rod = cyl(0.025, 0.04, 3.4, mat(0x5a4632), 0, 1.5, 0.7, 6);
+  rod.rotation.x = 0.62; fishingRod.add(rod);
+  fishingRod.position.set(0, -0.7, 0.25); fishingRod.visible = false;
+  player.armR.add(fishingRod);
+}
+const fishing = { phase: 'idle', t: 0, biteAt: 0, spot: null };
+const FISH = [['carpa del Guadalope', 14], ['barbo', 18], ['lucio', 26], ['siluro pequeño', 34], ['trucha despistada', 22], ['una bota vieja', 2]];
+function fishingPress() {
+  if (fishing.phase === 'idle') {
+    fishing.phase = 'waiting'; fishing.t = 0; fishing.biteAt = rand(2, 5.5);
+    fishingRod.visible = true; sfx.splash();
+    toast('🎣 Caña lanzada… espera a que pique y pulsa Acción/E en el momento justo.', 3.4);
+  } else if (fishing.phase === 'waiting') {
+    toast('🎣 Todavía no pica… paciencia, que el embalse es tranquilo.', 2);
+  } else if (fishing.phase === 'bite') {
+    const [name, value] = pick(FISH);
+    state.fishCaught++; state.money += value;
+    sfx.splash(); sfx.money();
+    spawnParticles(playerState.x, 1.6, playerState.z, 0x9fd4ee, 14, 2.6, 0.9);
+    toast(`🎣 ¡${name}! Lo vendes en el pueblo: +${value} € (peces: ${state.fishCaught})`, 3.8);
+    fishing.phase = 'idle'; fishingRod.visible = false;
+    save(); updateHUD();
+  }
+}
+let drumCd = 0, petancaCd = 0, petancaAnim = null;
+function playDrum() {
+  if (drumCd > 0) { toast('🥁 Deja respirar el parche un momento…', 1.8); return; }
+  drumCd = 6; state.drumPlays++;
+  for (let i = 0; i < 14; i++) setTimeout(() => sfx.drum(), i * 150 + (i > 9 ? (i - 9) * 60 : 0));
+  spawnParticles(DRUM_SPOT.x, 2.2, DRUM_SPOT.z, 0xb23a48, 18, 3, 1.1);
+  let gathered = 0;
+  for (const p of peds) {
+    if (p.isGuard || p.stationary || p.isWorker || p.fallen > 0) continue;
+    if (dist2d(p.x, p.z, DRUM_SPOT.x, DRUM_SPOT.z) < 55 && gathered < 8) {
+      const a = gathered / 8 * Math.PI * 2;
+      p.tx = DRUM_SPOT.x + Math.sin(a) * 5.5; p.tz = DRUM_SPOT.z + Math.cos(a) * 5.5;
+      p.wait = 0; gathered++;
+      if (gathered <= 3) setTimeout(() => shout(p, pick(['¡Rompida!', '🥁🥁🥁', '¡Así suena Calanda!']), 2), 700 + gathered * 350);
+    }
+  }
+  toast('🥁 ¡Redoble en la Plaza de España! Los vecinos se acercan a escuchar.', 3.6);
+  save();
+}
+function takePhoto(spot) {
+  sfx.camera();
+  const fade = $('fade'); fade.style.opacity = 0.55;
+  setTimeout(() => { fade.style.opacity = 0; }, 130);
+  if (!state.photos.has(spot.id)) {
+    state.photos.add(spot.id); state.money += 25;
+    toast(`📸 Foto nueva: ${spot.name} (+25 € · ${state.photos.size}/${PHOTO_SPOTS.length})`, 3.8);
+    sfx.money(); save(); updateHUD();
+  } else toast(`📸 ${spot.name}. Ya la tenías, pero la vista sigue siendo preciosa.`, 3);
+}
+function playPetanca() {
+  if (petancaCd > 0) { toast('🎯 Los abuelos están midiendo la tirada anterior…', 2); return; }
+  petancaCd = 5;
+  const targetX = PETANCA.x + rand(-5.5, 5.5);
+  petancaAnim = { t: 0, x0: playerState.x, z0: playerState.z, x1: targetX, z1: PETANCA.z + rand(-1.2, 1.2) };
+  petancaBall.visible = true;
+  toast('🎯 Bola lanzada… los abuelos miran con lupa.', 2.4);
+}
+function startRace() {
+  RACE.idx = 0; RACE.t = 0;
+  raceMarker.visible = true;
+  raceMarker.position.set(RACE.points[0][0], groundHeight(RACE.points[0][0], RACE.points[0][1]), RACE.points[0][1]);
+  toast('🏁 Carrera tranquila: pasa por los 5 aros verdes, sin prisas y sin fallar. A pie o en vehículo.', 4.2);
+  sfx.pickup();
+}
+
+// Vehículos extra: autobús con parada, tractores de huerta, camiones y bicis/motos
+function makeBike(color, moto = false) {
+  const g = new THREE.Group();
+  const frame = mat(color, 0.45);
+  const wheels = [], frontPivots = [];
+  for (const [z, front] of [[0.85, 1], [-0.85, 0]]) {
+    const pivot = new THREE.Group(); pivot.position.set(0, moto ? 0.42 : 0.38, z);
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(moto ? 0.42 : 0.38, moto ? 0.11 : 0.045, 8, 20), mat(0x181a1c, 0.9));
+    wheel.castShadow = true; pivot.add(wheel);
+    for (let i = 0; i < 3; i++) {
+      const spoke = box(0.035, (moto ? 0.8 : 0.72), 0.035, MAT.metal, 0, 0, 0, false);
+      spoke.rotation.z = i * Math.PI / 3; pivot.add(spoke);
+    }
+    g.add(pivot); wheels.push(wheel); if (front) frontPivots.push(pivot);
+  }
+  const bar1 = cyl(0.045, 0.045, 1.15, frame, 0, 0.72, 0.18, 8); bar1.rotation.x = 1.15; g.add(bar1);
+  const bar2 = cyl(0.045, 0.045, 1.05, frame, 0, 0.78, -0.28, 8); bar2.rotation.x = 0.5; g.add(bar2);
+  g.add(box(0.34, 0.12, 0.55, mat(0x2b2b2b), 0, 1.02, -0.42, false)); // sillín
+  const handle = cyl(0.035, 0.035, 0.72, MAT.metal, 0, 1.18, 0.82, 8);
+  handle.rotation.z = Math.PI / 2; g.add(handle);
+  if (moto) {
+    g.add(box(0.52, 0.62, 1.35, frame, 0, 0.78, -0.05));
+    g.add(box(0.46, 0.5, 0.5, mat(0x18242f, 0.25), 0, 1.12, 0.62, false));
+  } else {
+    g.add(box(0.62, 0.42, 0.5, mat(0xb08954), 0, 0.82, 1.02, false)); // cesta
+  }
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x8c1f28, emissive: 0xd92b3a, emissiveIntensity: 0.4 });
+  g.add(box(0.2, 0.18, 0.1, headMat, 0, 0.98, 1.02, false));
+  g.add(box(0.18, 0.14, 0.08, tailMat, 0, 0.82, -1.12, false));
+  const headlight = new THREE.SpotLight(0xffe6b0, 0, 40, 0.6, 0.55, 1.2);
+  headlight.position.set(0, 1, 1); g.add(headlight); g.add(headlight.target);
+  headlight.target.position.set(0, 0.2, 24);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { group: g, wheels, frontPivots, headMat, tailMat, beacon: null, headlight, L: 2.2, W: 0.7 };
+}
+function addBike(x, z, heading, opts = {}) {
+  const b = makeBike(opts.color || pick([0xb23a48, 0x2471a3, 0x2a7f62, 0xe67e22]), !!opts.moto);
+  b.group.position.set(x, groundHeight(x, z), z);
+  b.group.rotation.y = heading;
+  scene.add(b.group);
+  const bike = { ...b, x, z, heading, speed: 0, vx: 0, vz: 0, steer: 0, health: 100,
+    route: opts.route ?? -1, wp: opts.wp || 0, driver: opts.route !== undefined,
+    police: false, honkCd: 0, bike: true, moto: !!opts.moto };
+  if (bike.driver) { // conductor visible en las motos de tráfico
+    const rider = makePerson({ shirt: pick([0x33415c, 0xb23a48, 0xe9c46a]), pants: 0x2c3e63, hat: 0xe63946 });
+    rider.group.position.set(0, 0.62, -0.25);
+    rider.legL.rotation.x = -1.15; rider.legR.rotation.x = -1.15;
+    rider.armL.rotation.x = -0.85; rider.armR.rotation.x = -0.85;
+    b.group.add(rider.group);
+    bike.rider = rider.group;
+  }
+  cars.push(bike);
+  return bike;
+}
+ROUTES.push([[292, 8], [392, 34], [448, 104], [402, 178], [316, 168], [282, 84]]); // huerta
+ROUTES.push([[420, 112], [366, 228], [346, 352], [366, 240], [420, 120]]); // a La Calandina
+addBike(14, 30, Math.PI / 2, { color: 0xb23a48 }); // bici en la plaza
+addBike(-82, 2, Math.PI / 2, { color: 0x2471a3 });
+addBike(806, 24, Math.PI / 2, { color: 0x2a7f62 });
+addBike(330, 372, 0, { color: 0xe67e22 }); // bici en La Calandina
+addBike(60, 72, Math.PI / 2, { moto: true, route: 3, wp: 2, color: 0x33415c });
+addBike(420, 112, -1.2, { moto: true, route: 5, wp: 1, color: 0xb23a48 });
+for (let i = 0; i < 3; i++) {
+  const route = ROUTES.length - 2, wp = i * 2;
+  const [x, z] = ROUTES[route][wp], [nx, nz] = ROUTES[route][(wp + 1) % ROUTES[route].length];
+  addCar(x, z, Math.atan2(nx - x, nz - z), { route, wp: (wp + 1) % ROUTES[route].length, tractor: true, color: pick([0x2a7f62, 0xc0392b, 0x2471a3]) });
+}
+for (let i = 0; i < 2; i++) {
+  const route = ROUTES.length - 1, wp = i * 2;
+  const [x, z] = ROUTES[route][wp], [nx, nz] = ROUTES[route][(wp + 1) % ROUTES[route].length];
+  const truck = addCar(x, z, Math.atan2(nx - x, nz - z), { route, wp: (wp + 1) % ROUTES[route].length, van: true, color: 0xf2f0e6 });
+  truck.isTruck = true;
+}
+addCar(356, 96, Math.PI / 2, { tractor: true, color: 0x2a7f62 }); // tractor aparcado junto a la huerta
+const bus = addCar(24, 72, Math.PI / 2, { route: 3, wp: 4, van: true, color: 0xe9c46a });
+bus.isBus = true; bus.stopCd = 0; bus.stopT = 0; bus.group.scale.set(1.12, 1.28, 1.55);
+{
+  const s = sign(['AUTOBÚS', 'CALANDA · ALCAÑIZ'], 4.6, 1.5, { bg: '#14532d', fg: '#fff', border: '#fff', font: 'bold 54px Arial,sans-serif' });
+  s.position.set(1.12, 1.75, 0); s.rotation.y = Math.PI / 2; bus.group.add(s);
+  const stop = sign(['🚏 PARADA', 'Plaza de España'], 3.6, 1.5, { bg: '#274156', fg: '#fff', border: '#fff', font: 'bold 54px Arial,sans-serif' });
+  stop.position.set(24, 3.2, 64); scene.add(stop);
+  scene.add(cyl(0.07, 0.07, 3.2, MAT.metal, 24, 1.6, 64, 8));
+}
+
 // --- Sonido procedural ------------------------------------------------------
 // Un solo AudioContext, creado/reanudado tras un gesto del usuario.
 // Cadena: música y efectos -> master -> compresor/limitador -> salida.
@@ -1856,6 +2369,13 @@ const sfx = {
   shout: () => tone(620, 0.22, 'sawtooth', 0.028, 880),
   alarm: () => { for (let i = 0; i < 6; i++) { tone(880, 0.16, 'square', 0.035, null, i * 0.34); tone(660, 0.16, 'square', 0.035, null, i * 0.34 + 0.17); } },
   register: () => { tone(1560, 0.09, 'triangle', 0.1); noiseBurst(0.16, 0.06, 3000); tone(1180, 0.2, 'triangle', 0.1, null, 0.12); },
+  collect: () => { tone(1047, 0.14, 'triangle', 0.11); tone(1568, 0.22, 'triangle', 0.1, null, 0.09); tone(2093, 0.3, 'sine', 0.07, null, 0.18); },
+  camera: () => { noiseBurst(0.06, 0.1, 3600); setTimeout(() => noiseBurst(0.05, 0.08, 2800), 90); },
+  splash: () => noiseBurst(0.35, 0.07, 900),
+  bell: (vol = 0.1) => { tone(392, 1.8, 'sine', vol); tone(587, 1.3, 'sine', vol * 0.55); tone(784, 0.9, 'sine', vol * 0.3); },
+  bird: () => { const f = rand(2400, 3400); tone(f, 0.11, 'sine', 0.022, f * 1.35); tone(f * 1.2, 0.09, 'sine', 0.018, f * 0.9, 0.13); },
+  cricket: () => { for (let i = 0; i < 3; i++) tone(4300, 0.05, 'sine', 0.012, null, i * 0.09); },
+  water: () => noiseBurst(0.8, 0.025, 650),
   teleport: () => { tone(392, 0.34, 'sine', 0.09, 1175); tone(784, 0.3, 'triangle', 0.07, 1568, 0.07); noiseBurst(0.22, 0.035, 3200); },
 };
 
@@ -1864,6 +2384,35 @@ const sfx = {
 // Planificador con adelanto: programa notas por anticipado, sin depender del
 // frame rate y sin disparar sonidos cada frame.
 const MUSIC = { timer: null, step: 0, nextTime: 0, bpm: 84 };
+const RADIO_STATIONS = ['📻 Radio apagada', '📻 Radio Bajo Aragón · jota y guitarra', '📻 Techno suave del Bajo Aragón', '📻 Tambores de Calanda'];
+function cycleRadio() {
+  initAudio();
+  state.radio = (state.radio + 1) % RADIO_STATIONS.length;
+  MUSIC.step = 0;
+  if (AC) MUSIC.nextTime = AC.currentTime + 0.08;
+  toast(state.inCar ? RADIO_STATIONS[state.radio] : RADIO_STATIONS[state.radio] + ' (sonará al subirte a un vehículo)', 2.8);
+}
+function musicTone(midi, t0, vol, dur, type = 'sawtooth', cutoff = 900) {
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  f.connect(g); g.connect(musicGain);
+  const o = AC.createOscillator(); o.type = type; o.frequency.value = midiHz(midi);
+  o.connect(f); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function musicNoise(t0, vol, dur, freq = 6000) {
+  const len = Math.max(1, Math.floor(AC.sampleRate * dur));
+  const buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = AC.createBufferSource(); src.buffer = buf;
+  const f = AC.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(musicGain); src.start(t0);
+}
 const MUSIC_CHORDS = [ // notas MIDI: fundamental, quinta, octava, tercera, novena
   [45, 52, 57, 60, 64], // Am
   [43, 50, 55, 59, 62], // G
@@ -1893,15 +2442,30 @@ function pluck(midi, t0, vol, dur) {
 }
 function scheduleMusic() {
   if (!AC || state.muted) return;
+  const station = state.inCar ? state.radio : 1; // a pie: guitarra de ambiente
+  if (station === 0) { MUSIC.nextTime = AC.currentTime + 0.3; return; }
+  MUSIC.bpm = station === 2 ? 122 : station === 3 ? 96 : 84;
   const eighth = 60 / MUSIC.bpm / 2;
   while (MUSIC.nextTime < AC.currentTime + 0.7) {
     const bar = Math.floor(MUSIC.step / 8) % 4, beat = MUSIC.step % 8;
-    const chord = MUSIC_CHORDS[bar];
-    // Bajo suave al empezar el compás y arpegio a volumen bajo
-    if (beat === 0) pluck(chord[0] - 12, MUSIC.nextTime, 0.075, 1.6);
-    pluck(chord[MUSIC_ARP[beat]], MUSIC.nextTime, beat % 2 ? 0.038 : 0.05, 1.1);
-    const mel = MUSIC_MELODY[bar][beat];
-    if (mel) pluck(mel, MUSIC.nextTime, 0.055, 1.4);
+    const chord = MUSIC_CHORDS[bar], t0 = MUSIC.nextTime;
+    if (station === 1) { // jota / guitarra española (cadencia andaluza)
+      if (beat === 0) pluck(chord[0] - 12, t0, 0.075, 1.6);
+      pluck(chord[MUSIC_ARP[beat]], t0, beat % 2 ? 0.038 : 0.05, 1.1);
+      if (state.inCar && beat % 4 === 2) [0, 2, 3].forEach((n, i) => pluck(chord[n] + 12, t0 + i * 0.035, 0.03, 0.7)); // rasgueo
+      const mel = MUSIC_MELODY[bar][beat];
+      if (mel) pluck(mel, t0, 0.055, 1.4);
+    } else if (station === 2) { // techno suave: bombo, bajo y charles, sin estridencias
+      if (beat % 2 === 0) musicTone(36, t0, 0.16, 0.22, 'sine', 300);
+      if (beat % 2 === 1) musicNoise(t0, 0.025, 0.05);
+      musicTone(chord[0] - 12 + (beat % 4 === 3 ? 12 : 0), t0, 0.07, 0.2, 'sawtooth', 620);
+      if (beat % 4 === 0) [0, 2, 3].forEach(n => musicTone(chord[n] + 12, t0, 0.022, 0.9, 'triangle', 2400));
+    } else { // tambores de Calanda: redoble y bombo, a volumen de radio
+      if (beat % 4 === 0) musicTone(41, t0, 0.15, 0.32, 'sine', 260);
+      musicNoise(t0, beat % 2 ? 0.035 : 0.05, 0.06, 1800);
+      if (beat === 7) for (let i = 1; i <= 3; i++) musicNoise(t0 + i * eighth / 4, 0.04, 0.05, 2000);
+      if (beat === 0) pluck(chord[0], t0, 0.035, 1.2);
+    }
     MUSIC.nextTime += eighth;
     MUSIC.step++;
   }
@@ -1953,9 +2517,9 @@ const MISSIONS = [
   },
   {
     title: '4 · Melocotón tardío D.O.', reward: 140,
-    intro: [['Cooperativa', 'Nuestro melocotón se embolsa en el árbol y madura hasta el otoño. Hoy toca cosecha urgente en la huerta del Guadalope.']],
+    intro: [['Cooperativa', 'Nuestro melocotón se embolsa en el árbol y madura hasta el otoño. Hoy toca cosecha en la huerta del Guadalope, sin prisas: el pueblo no se va a ninguna parte.']],
     steps: [
-      { x: 150, z: 112, r: 10, text: 'Ve a la cooperativa del melocotón', dialog: [['Cooperativa', 'Cruza el Puente Nuevo y recoge 6 melocotones maduros. ¡Contra reloj, que el camión espera!']] },
+      { x: 150, z: 112, r: 10, text: 'Ve a la cooperativa del melocotón', dialog: [['Cooperativa', 'Cruza el Puente Nuevo y recoge 6 melocotones maduros. Con calma: si vas rápido hay bonus, pero nadie te va a regañar por tardar.']] },
       { x: 400, z: 60, r: 26, collect: 6, pickup: 'peach', timer: 150, text: 'Recoge 6 melocotones en la huerta', dialog: [['Agricultora', 'El embolsado protege cada pieza; por eso el melocotón de Calanda tiene denominación de origen.']] },
       { x: 150, z: 112, r: 11, timer: 120, text: 'Entrega la cosecha en la cooperativa', dialog: [['Cooperativa', '¡Perfectos! Dulces, firmes y con ese color que solo da el sol del Bajo Aragón.']] },
     ],
@@ -2017,7 +2581,7 @@ const MISSIONS = [
       { x: CALANDINA.scale.x, z: CALANDINA.scale.z, r: 13, timer: 170, text: 'Pasa por la báscula de La Calandina', dialog: [['Encargado de La Calandina', '24.860 kg de melocotón tardío. Registrado. Ahora al muelle de la nave principal, que las cámaras esperan.']] },
       { x: CALANDINA.dock.x, z: CALANDINA.dock.z, r: 11, text: 'Descarga en el muelle de la nave principal', dialog: [['Encargado de La Calandina', 'Perfecto. Y ahora lo fino: la línea de calibrado. Pulsa Acción/E cuando cada melocotón cruce la zona verde.']] },
       { x: CALANDINA.line.x, z: CALANDINA.line.z, r: 9, calibrate: 5, text: 'Calibra 5 melocotones en la línea (Acción/E en la zona verde)', dialog: [['Encargado de La Calandina', '¡Ni un calibre mal puesto! 18-20, 21-23, 24-26 y 27+: así sale el melocotón de Calanda al mundo. Carga el camión en expediciones.']] },
-      { x: CALANDINA.load.x, z: CALANDINA.load.z, r: 11, text: 'Carga el camión en expediciones', dialog: [['Encargado de La Calandina', 'Camión frigorífico cargado y precintado. Último tramo: escolta la salida hacia Alcañiz por la N-420, contra reloj.']] },
+      { x: CALANDINA.load.x, z: CALANDINA.load.z, r: 11, text: 'Carga el camión en expediciones', dialog: [['Encargado de La Calandina', 'Camión frigorífico cargado y precintado. Último tramo: escolta la salida hacia Alcañiz por la N-420, a tu ritmo (bonus si llegas pronto).']] },
       { x: 430, z: 112, r: 17, timer: 190, text: 'Lleva la salida hasta la N-420, camino de Alcañiz', dialog: [['Encargado de La Calandina', '¡Turno completado como un profesional! Cuando quieras otro, pásate por la oficina: siempre hay palets que mover.']] },
     ],
   },
@@ -2070,12 +2634,15 @@ addEventListener('keydown', e => {
     else if (e.code === 'KeyM') toggleMute();
     return;
   }
+  if (state.paused) { if (e.code === 'KeyP' || e.code === 'Escape') togglePause(false); else if (e.code === 'KeyM') toggleMute(); return; }
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyF') punch();
   if (e.code === 'KeyR') crimeInteract();
   if (e.code === 'KeyG') toggleSiren();
   if (e.code === 'KeyH') honk();
   if (e.code === 'KeyM') toggleMute();
+  if (e.code === 'KeyJ') toggleMissionBox();
+  if (e.code === 'KeyQ') cycleRadio();
   if (e.code === 'KeyC') { state.camMode = (state.camMode + 1) % 3; toast(['Cámara normal', 'Cámara cercana', 'Cámara lejana'][state.camMode]); }
   if (e.code === 'Tab') toggleBigmap();
   if (e.code === 'KeyP' || e.code === 'Escape') { if (state.bigmap) toggleBigmap(); else togglePause(); }
@@ -2154,8 +2721,9 @@ function updateHUD() {
   $('stars').textContent = state.wanted > 0 ? '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) : '';
   const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
   $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  $('eyes').textContent = `👁 ${state.eyes.size}/${EYES.length}`;
   const m = MISSIONS[state.mission], step = currentStep();
-  $('mission-box').classList.toggle('hidden', introActive());
+  $('mission-box').classList.toggle('hidden', introActive() || !state.missionBoxOpen);
   if (m && step) {
     $('mission-title').textContent = m.title;
     let txt = step.text;
@@ -2164,12 +2732,12 @@ function updateHUD() {
     const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
     txt += ` · ${Math.round(dist2d(px, pz, step.x, step.z))} m`;
     $('mission-text').textContent = txt;
-    $('mission-timer').textContent = state.missionTimer >= 0 ? '⏱ ' + Math.ceil(state.missionTimer) + ' s' : '';
+    $('mission-timer').textContent = state.missionTimer >= 0 ? '⏱ Bonus de rapidez: ' + Math.ceil(state.missionTimer) + ' s (sin castigo si se acaba)' : '';
   } else {
     $('mission-title').textContent = 'Buñuel City libre 🥁';
     $('mission-text').textContent = state.job
       ? 'Turno en La Calandina: sigue el marcador amarillo con el palet.'
-      : 'Historia completada. Explora, recoge melocotones, reparte aceite desde la almazara, haz turnos en La Calandina y lo que quieras: es la ciudad sin ley.';
+      : `Mundo libre: pesca en el embalse, toca el tambor en la plaza, busca los ojos de Buñuel 👁 (${state.eyes.size}/${EYES.length}), haz fotos, petanca, carreras tranquilas, turnos en La Calandina o un kebab en Alcañiz. Tú mandas.`;
     $('mission-timer').textContent = '';
   }
   if (state.inCar) {
@@ -2177,10 +2745,64 @@ function updateHUD() {
     $('speed').textContent = Math.round(Math.abs(state.inCar.speed) * 3.6) + ' km/h';
   } else $('speed').classList.add('hidden');
 }
-function toggleMute() { initAudio(); setMuted(!state.muted); }
+function toggleMute() { initAudio(); setMuted(!state.muted); syncPauseSound(); }
+let objectiveToastT = 0;
+function objectiveToast(msg = '📜 Nuevo objetivo · pulsa 📜 o J para verlo') {
+  if (state.missionBoxOpen) return;
+  const el = $('objective-toast');
+  el.textContent = msg; el.classList.remove('hidden'); objectiveToastT = 3.6;
+  const btn = $('btn-mission');
+  btn.classList.remove('has-new'); void btn.offsetWidth; btn.classList.add('has-new');
+}
+function toggleMissionBox(force) {
+  state.missionBoxOpen = force !== undefined ? force : !state.missionBoxOpen;
+  try { localStorage.setItem(MISSION_BOX_KEY, state.missionBoxOpen ? '1' : '0'); } catch (e) {}
+  $('btn-mission').classList.remove('has-new');
+  if (state.missionBoxOpen) $('objective-toast').classList.add('hidden');
+  updateHUD();
+}
+function fmtPlayTime(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  return h ? `${h} h ${String(m).padStart(2, '0')} min` : `${m} min`;
+}
+function renderProgress() {
+  const doneMissions = Math.min(state.mission, MISSIONS.length);
+  $('progress-summary').innerHTML =
+    `<div class="stat"><b>${doneMissions}/${MISSIONS.length}</b>misiones</div>` +
+    `<div class="stat"><b>👁 ${state.eyes.size}/${EYES.length}</b>ojos de Buñuel</div>` +
+    `<div class="stat"><b>${state.money} €</b>dinero${state.loot ? ` (botín ${state.loot} €)` : ''}</div>` +
+    `<div class="stat"><b>${fmtPlayTime(state.playTime)}</b>tiempo jugado</div>`;
+  $('progress-missions').innerHTML = MISSIONS.map((m, i) => {
+    const cls = i < state.mission ? 'done' : i === state.mission ? 'current' : 'pending';
+    const st = i < state.mission ? '✅' : i === state.mission ? `▶ paso ${state.step + 1}/${m.steps.length}` : '·';
+    return `<div class="row ${cls}"><span>${m.title}</span><span class="st">${st}</span></div>`;
+  }).join('') + (state.mission >= MISSIONS.length ? '<div class="row done"><span>🥁 Historia completada: mundo libre</span><span class="st">✅</span></div>' : '');
+  const byZone = {};
+  for (const e of EYES) { byZone[e.zone] = byZone[e.zone] || [0, 0]; byZone[e.zone][1]++; if (state.eyes.has(e.id)) byZone[e.zone][0]++; }
+  $('progress-eyes').innerHTML = Object.entries(byZone).map(([zone, [got, total]]) =>
+    `<div class="row ${got === total ? 'done' : ''}"><span>${zone}</span><span class="st">👁 ${got}/${total}${got === total ? ' ✅' : ''}</span></div>`).join('');
+  $('progress-activities').innerHTML =
+    `<div class="row"><span>📸 Miradores fotografiados</span><span class="st">${state.photos.size}/${PHOTO_SPOTS.length}</span></div>` +
+    `<div class="row"><span>🎣 Peces pescados</span><span class="st">${state.fishCaught}</span></div>` +
+    `<div class="row"><span>🥁 Redobles en la plaza</span><span class="st">${state.drumPlays}</span></div>` +
+    `<div class="row"><span>🎯 Petancas ganadas</span><span class="st">${state.petancaWins}</span></div>` +
+    `<div class="row"><span>🏁 Carreras tranquilas</span><span class="st">${state.racesDone}</span></div>`;
+}
+function showPauseSection(which) {
+  $('pause-menu').classList.toggle('hidden', which !== 'menu');
+  $('pause-progress').classList.toggle('hidden', which !== 'progress');
+  $('pause-controls').classList.toggle('hidden', which !== 'controls');
+  if (which === 'progress') renderProgress();
+}
+function syncPauseSound() {
+  const b = $('btn-pause-sound');
+  if (b) b.textContent = state.muted ? '🔇 Sonido: silenciado' : '🔊 Sonido: activado';
+}
 function togglePause(force) {
+  if (introActive() && force === undefined) return;
   state.paused = force !== undefined ? force : !state.paused;
   $('pause-screen').classList.toggle('hidden', !state.paused);
+  if (state.paused) { showPauseSection('menu'); syncPauseSound(); resetRestartBtn(); }
 }
 function teleportBlockedReason() {
   if (!state.playing) return 'Empieza la partida para usar el mapa.';
@@ -2202,12 +2824,32 @@ function toggleBigmap() {
 $('btn-mute').onclick = toggleMute;
 setMuted(state.muted); // refleja el estado guardado en el botón 🔊/🔇
 $('btn-pause').onclick = () => togglePause();
+$('btn-mission').onclick = () => toggleMissionBox();
+$('btn-radio').onclick = () => cycleRadio();
+$('btn-progress').onclick = () => showPauseSection('progress');
+$('btn-controls').onclick = () => showPauseSection('controls');
+$('btn-progress-back').onclick = () => showPauseSection('menu');
+$('btn-controls-back').onclick = () => showPauseSection('menu');
+$('btn-pause-sound').onclick = () => toggleMute();
 $('btn-map').onclick = toggleBigmap;
 $('btn-camera').onclick = () => { state.camMode = (state.camMode + 1) % 3; };
 $('btn-resume').onclick = () => togglePause(false);
 // Tocar el fondo del mapa lo cierra; tocar el mapa en sí marca destino
 $('bigmap-screen').onclick = e => { if (e.target === $('bigmap-screen')) toggleBigmap(); };
+let restartArmed = false;
+function resetRestartBtn() {
+  restartArmed = false;
+  const b = $('btn-restart');
+  b.textContent = '↺ Reiniciar historia'; b.classList.remove('confirm');
+}
 $('btn-restart').onclick = () => {
+  if (!restartArmed) { // confirmación en dos toques, sin ventanas del navegador
+    restartArmed = true;
+    const b = $('btn-restart');
+    b.textContent = '⚠ ¿Seguro? Se borra el progreso (misiones y ojos). Toca otra vez';
+    b.classList.add('confirm');
+    return;
+  }
   localStorage.removeItem(SAVE_KEY);
   togglePause(false);
   startIntro(); // de cero otra vez… Mohamed incluido
@@ -2221,10 +2863,12 @@ function startMission(idx) {
   if (!m) { marker.visible = false; clearPickups(); save(); return; }
   showDialog(m.intro);
   beginStep();
-  toast('Nueva misión: ' + m.title, 4);
+  objectiveToast('📜 Nueva misión (secundaria, sin prisas): ' + m.title + ' · pulsa 📜 o J');
+  if (state.missionBoxOpen) toast('Nueva misión: ' + m.title, 4);
 }
 function beginStep() {
   const step = currentStep();
+  if (step && state.playing && !introActive()) objectiveToast();
   state.collected = 0;
   state.missionTimer = step && step.timer ? step.timer : -1;
   setupStepPickups(step);
@@ -2236,6 +2880,10 @@ function beginStep() {
 }
 function completeStep() {
   const m = MISSIONS[state.mission], step = currentStep();
+  if (step && step.timer && state.missionTimer > 0) { // bonus por rapidez, nunca castigo
+    state.money += 20; toast('⏱ Bonus de rapidez: +20 €', 2.6);
+  }
+  state.missionTimer = -1;
   if (step && step.dialog) showDialog(step.dialog);
   state.step++;
   if (state.step >= m.steps.length) {
@@ -2284,10 +2932,8 @@ function updateMissions(dt) {
   if (state.missionTimer >= 0) {
     state.missionTimer -= dt;
     if (state.missionTimer <= 0) {
-      state.missionTimer = -1;
-      toast('⏱ Se acabó el tiempo: repite este paso, sin penalización.', 4);
-      beginStep();
-      return;
+      state.missionTimer = -1; // solo se pierde el bonus: el paso sigue, sin prisas
+      toast('⏱ Bonus de rapidez agotado. Sigue a tu ritmo, sin penalización.', 3.4);
     }
   }
   const px = state.inCar ? state.inCar.x : playerState.x;
@@ -2389,10 +3035,30 @@ function contextAction() {
   for (const kebab of kebabs)
     if (dist2d(px, pz, kebab.counter.x, kebab.counter.z) < 4.4)
       return { label: `Comprar kebab en ${kebab.name} (${kebab.price} €, +salud)`, run: () => buyKebab(kebab) };
+  // 1c · Actividades tranquilas de mundo libre
+  if (fishing.phase !== 'idle')
+    return { label: fishing.phase === 'bite' ? '🎣 ¡Tira de la caña!' : '🎣 Esperando a que pique…', run: fishingPress };
+  for (const spot of FISH_SPOTS)
+    if (dist2d(px, pz, spot.x, spot.z) < 7)
+      return { label: `Pescar en la ${spot.name} 🎣`, run: () => { fishing.spot = spot; fishingPress(); } };
+  if (dist2d(px, pz, DRUM_SPOT.x, DRUM_SPOT.z) < 4.6)
+    return { label: 'Tocar el tambor en la plaza 🥁', run: playDrum };
+  for (const spot of PHOTO_SPOTS)
+    if (dist2d(px, pz, spot.x, spot.z) < 4.6)
+      return { label: `Hacer foto: ${spot.name} 📸${state.photos.has(spot.id) ? '' : ' (+25 €)'}`, run: () => takePhoto(spot) };
+  if (dist2d(px, pz, PETANCA.x, PETANCA.z) < 7)
+    return { label: 'Jugar a la petanca con los abuelos 🎯', run: playPetanca };
+  if (dist2d(px, pz, RACE.start.x, RACE.start.z) < 5.5)
+    return RACE.idx >= 0
+      ? { label: 'Cancelar la carrera tranquila 🏁', run: () => { RACE.idx = -1; raceMarker.visible = false; toast('🏁 Carrera cancelada. A pasear.'); } }
+      : { label: 'Carrera tranquila por el pueblo 🏁 (sin prisas)', run: startRace };
   // 2 · Coche
   const car = nearestCar();
   if (car) return {
     label: car.police && !car.owned ? 'Robar coche patrulla (2 ★)'
+      : car.bike && car.driver ? 'Robar la moto (con conductor)'
+      : car.bike ? (car.moto ? 'Coger la moto' : 'Coger la bici 🚲')
+      : car.isBus ? 'Coger el autobús 🚌 (no es tuyo…)'
       : car.driver ? 'Robar coche con conductor'
       : car.owned ? 'Conducir' : 'Coger coche (no es tuyo…)',
     run: () => enterCar(car),
@@ -2402,7 +3068,7 @@ function contextAction() {
     return { label: 'Atracar la tienda (2 ★)', run: () => crimeInteract('shop') };
   let victim = null, vd = 2.7;
   for (const p of peds) {
-    if (p.fallen > 0 || p.robbedCd > 0 || !isBehindPed(p)) continue;
+    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || !isBehindPed(p)) continue;
     const d = dist2d(p.x, p.z, px, pz);
     if (d < vd) { vd = d; victim = p; }
   }
@@ -2426,7 +3092,7 @@ function contextAction() {
     } };
   let talker = null, td = 3;
   for (const p of peds) {
-    if (p.fallen > 0) continue;
+    if (p.fallen > 0 || p.isKid) continue;
     const d = dist2d(p.x, p.z, px, pz);
     if (d < td) { td = d; talker = p; }
   }
@@ -2502,12 +3168,13 @@ function enterCar(car) {
     if (Math.random() < 0.55) { car.alarmT = 3.5; sfx.alarm(); }
     commitCrime(2, 'Has cogido un coche que no es tuyo…', car.x, car.z);
   }
+  if (car.rider) { car.group.remove(car.rider); car.rider = null; spawnDriver(car); }
   car.driver = false; car.route = -1; car.owned = true; car.speed = Math.min(car.speed, 2);
   state.inCar = car;
   player.group.visible = false;
   sfx.door();
   camYaw = car.heading + Math.PI;
-  toast(car.police ? '🚔 Patrulla robada · G sirena · E salir' : '🚗 Conduciendo · E para salir · Espacio derrape · H claxon', 3);
+  toast(car.police ? '🚔 Patrulla robada · G sirena · E salir' : car.bike ? (car.moto ? '🏍 Moto · E bajar · Q radio' : '🚲 Bici · pedalea con W · E bajar') : car.isBus ? '🚌 Autobús de Calanda · E bajar · Q radio' : '🚗 Conduciendo · E para salir · Espacio derrape · H claxon · Q radio', 3);
   updateHUD();
 }
 function toggleSiren() {
@@ -2524,7 +3191,7 @@ function punch() {
   const fx = Math.sin(playerState.heading), fz = Math.cos(playerState.heading);
   let best = null, bd = 2.7;
   for (const p of peds) {
-    if (p.fallen > 0) continue;
+    if (p.fallen > 0 || p.isKid) continue;
     const d = dist2d(p.x, p.z, playerState.x, playerState.z);
     if (d >= bd) continue;
     const dot = d < 0.01 ? 1 : ((p.x - playerState.x) * fx + (p.z - playerState.z) * fz) / d;
@@ -2566,7 +3233,7 @@ function crimeInteract(mode = null) {
   initAudio();
   let best = null, bd = 2.7;
   if (mode !== 'shop') for (const p of peds) {
-    if (p.fallen > 0 || p.robbedCd > 0 || !isBehindPed(p)) continue;
+    if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || !isBehindPed(p)) continue;
     const d = dist2d(p.x, p.z, playerState.x, playerState.z);
     if (d < bd) { bd = d; best = p; }
   }
@@ -2648,6 +3315,9 @@ function resetProgress() {
   state.sirenOn = false; state.shopCd = 0; state.bust = 0;
   state.mission = 0; state.step = 0; state.collected = 0; state.missionTimer = -1;
   state.job = null; state.jobCd = 0; state.calibCd = 0;
+  state.eyes = new Set(); state.photos = new Set(); state.playTime = 0;
+  state.fishCaught = 0; state.drumPlays = 0; state.petancaWins = 0; state.racesDone = 0;
+  if (typeof syncEyes === 'function') syncEyes();
   state.dialogQueue = []; state.dialogT = 0;
   $('dialog').classList.add('hidden'); $('choice').classList.add('hidden');
   $('death-screen').classList.add('hidden'); $('fade').style.opacity = 0;
@@ -2709,8 +3379,9 @@ function finishIntro() {
   state.mohamedDone = true;
   save();
   mohamed.tx = -34; mohamed.tz = -4; mohamed.wait = 0; mohamed.greetCd = 25;
-  showDialog([['Mohamed', 'Gracias, amigo.']]);
-  startMission(0); // ahora sí: primera misión
+  showDialog([['Mohamed', 'Gracias, amigo.'],
+    ['Buñuel City', 'Mundo libre: pasea, pesca, toca el tambor, busca los 30 ojos de Buñuel 👁 o haz lo que quieras. Las misiones de la historia son secundarias y sin prisas: el objetivo va oculto y lo ves con 📜 o la tecla J.']]);
+  startMission(0); // la historia queda en segundo plano
 }
 function syncMohamed(sp, dt, t) {
   mohamed.group.position.set(mohamed.x, groundHeight(mohamed.x, mohamed.z), mohamed.z);
@@ -2902,8 +3573,8 @@ function updateDriving(dt) {
   const iv = inputVector();
   const throttle = -iv.y;
   const steerInput = -iv.x;
-  const maxF = 38, maxR = 11;
-  if (throttle > 0.05) car.speed += 17 * throttle * dt * (1 - clamp(car.speed / maxF, 0, 1) * 0.75);
+  const maxF = car.bike ? (car.moto ? 25 : 13.5) : car.isBus || car.isTruck ? 28 : 38, maxR = car.bike ? 4 : 11;
+  if (throttle > 0.05) car.speed += (car.bike && !car.moto ? 8.5 : 17) * throttle * dt * (1 - clamp(car.speed / maxF, 0, 1) * 0.75);
   else if (throttle < -0.05) {
     if (car.speed > 0.6) car.speed -= 30 * dt;
     else car.speed = Math.max(car.speed + 11 * throttle * dt, -maxR);
@@ -2994,6 +3665,19 @@ function updateTraffic(dt) {
     car.steer = clamp(dh * 1.4, -0.55, 0.55);
     car.heading += clamp(dh, -dt * 1.15, dt * 1.15) * clamp(Math.abs(car.speed) / 6, 0.25, 1);
     let target = Math.abs(dh) > 0.65 ? 5.5 : 11.5;
+    if (car.bike) target = Math.abs(dh) > 0.65 ? 6 : 13;
+    if (car.isBus) target = Math.abs(dh) > 0.65 ? 4.5 : 8.5;
+    if (car.isTruck) target = Math.abs(dh) > 0.65 ? 4.5 : 9;
+    if (car.route === ROUTES.length - 2) target = Math.min(target, 5.2); // tractores de la huerta
+    if (car.isBus) {
+      car.stopCd = Math.max(0, (car.stopCd || 0) - dt);
+      if (car.stopT > 0) { car.stopT -= dt; target = 0; }
+      else if (car.stopCd <= 0 && dist2d(car.x, car.z, 24, 72) < 7) {
+        car.stopT = 5; car.stopCd = 50; target = 0;
+        const px2 = state.inCar ? state.inCar.x : playerState.x, pz2 = state.inCar ? state.inCar.z : playerState.z;
+        if (state.playing && dist2d(px2, pz2, 24, 64) < 42) toast('🚏 El autobús para en la Plaza de España: Calanda · Alcañiz.', 3.4);
+      }
+    }
     const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
     const aheadX = car.x + fx * 9, aheadZ = car.z + fz * 9;
     const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
@@ -3079,7 +3763,7 @@ function updatePeds(dt, t) {
       sp = 4.6;
     } else if (p.wait > 0) {
       p.wait -= dt;
-      if (p.wait <= 0) { const spot = pick(p.isMohamed ? MOHAMED_SPOTS : p.isWorker ? CALANDINA_SPOTS : p.isAlcaniz ? ALCANIZ_SPOTS : PED_SPOTS); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
+      if (p.wait <= 0) { const spot = p.isMohamed ? pick(MOHAMED_SPOTS) : routineSpot(p); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
     } else {
       if (dist2d(p.x, p.z, p.tx, p.tz) < 2.2) p.wait = rand(1.5, 6);
       else { p.heading = angLerp(p.heading, Math.atan2(p.tx - p.x, p.tz - p.z), dt * 3.2); sp = p.speed; }
@@ -3182,6 +3866,173 @@ function updateCrimeProps(dt, t) {
   }
 }
 
+// --- Actualización del mundo vivo -------------------------------------------
+let ambientT = { bird: 2, cricket: 3, water: 1, chat: 5 };
+let lastBellHour = Math.floor(state.time);
+function updateLiving(dt, t) {
+  updateEyes(dt, t);
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  const hour = state.time, isDay = hour >= 7.5 && hour < 21.5;
+  // Pájaros en círculos, con aleteo
+  for (const b of birds) {
+    b.a += dt * b.sp;
+    const x = b.cx + Math.cos(b.a) * b.r, z = b.cz + Math.sin(b.a) * b.r;
+    b.g.position.set(x, b.h + Math.sin(t * 0.9 + b.ph) * 2.2, z);
+    b.g.rotation.y = Math.atan2(-Math.sin(b.a) * Math.sign(b.sp), Math.cos(b.a) * Math.sign(b.sp));
+    const flap = Math.sin(t * 9 + b.ph) * 0.75;
+    b.wl.rotation.z = flap; b.wr.rotation.z = -flap;
+    b.g.visible = dist2d(px, pz, x, z) < 420;
+  }
+  // Niños persiguiendo la pelota en la plaza (de día)
+  if (isDay && state.playing) {
+    for (const kid of kidPeds) {
+      if (kid.fallen > 0 || kid.scared > 0) continue;
+      kid.tx = kidBall.position.x; kid.tz = kidBall.position.z; kid.wait = 0;
+      if (dist2d(kid.x, kid.z, kidBall.position.x, kidBall.position.z) < 1.5 && Math.random() < dt * 1.6) {
+        kidBall.userData.vx = rand(-7, 7); kidBall.userData.vz = rand(-5, 5);
+        if (Math.random() < 0.3) shout(kid, pick(['¡Pásala!', '¡Gol!', '¡Mía, mía!']), 1.5);
+      }
+    }
+  }
+  if (kidBall.userData.vx !== undefined) {
+    kidBall.position.x += kidBall.userData.vx * dt;
+    kidBall.position.z += kidBall.userData.vz * dt;
+    kidBall.userData.vx *= (1 - dt * 1.1); kidBall.userData.vz *= (1 - dt * 1.1);
+    kidBall.position.x = clamp(kidBall.position.x, -26, 26);
+    kidBall.position.z = clamp(kidBall.position.z, 2, 30);
+    kidBall.position.y = 0.42 + Math.abs(Math.sin(t * 5)) * Math.min(0.35, Math.hypot(kidBall.userData.vx, kidBall.userData.vz) * 0.05);
+    kidBall.rotation.x += dt * 3;
+  }
+  // Abuelos y gente de terraza sentados de día; de noche, a casa
+  for (const p of seatedPeds) {
+    if (p.fallen > 0 || p.scared > 0) continue;
+    if (hour >= 9 && hour < 21.5) {
+      p.wentHome = false;
+      p.x = p.seat.x; p.z = p.seat.z; p.heading = p.seat.heading; p.wait = 2;
+      p.group.position.set(p.x, groundHeight(p.x, p.z) - 0.38, p.z);
+      p.group.rotation.y = p.heading;
+      animatePerson(p, 0, dt, t);
+      p.legL.rotation.x = -1.35; p.legR.rotation.x = -1.25;
+      p.armL.rotation.x = -0.45 + Math.sin(t * 1.4 + p.phase) * 0.16; // tertulia con gestos
+      p.armR.rotation.x = -0.35 + Math.cos(t * 1.1 + p.phase) * 0.2;
+      p.chatCd -= dt;
+      if (state.playing && p.chatCd <= 0 && dist2d(px, pz, p.x, p.z) < 26) {
+        shout(p, pick(['En mis tiempos, la Rompida…', '¿Has visto qué melocotones?', 'Siéntate un rato, hombre.', 'El ojo de Buñuel nos vigila 👁']), 2.4);
+        p.chatCd = rand(16, 34);
+      }
+    } else if (!p.wentHome) {
+      p.wentHome = true;
+      const home = pick(HOME_SPOTS); p.tx = home[0]; p.tz = home[1]; p.wait = 0;
+    }
+  }
+  // Perros siguiendo a su dueño, rabo contento
+  for (const dog of dogs) {
+    const o = dog.owner;
+    const tx = o.x - Math.sin(o.heading) * 1.7 + Math.cos(o.heading) * 0.8;
+    const tz = o.z - Math.cos(o.heading) * 1.7 - Math.sin(o.heading) * 0.8;
+    const d = dist2d(dog.x, dog.z, tx, tz);
+    if (d > 0.7) {
+      const sp = clamp(d * 1.6, 1.2, 5.2);
+      dog.heading = angLerp(dog.heading, Math.atan2(tx - dog.x, tz - dog.z), dt * 6);
+      dog.x += Math.sin(dog.heading) * sp * dt;
+      dog.z += Math.cos(dog.heading) * sp * dt;
+      dog.ph += dt * sp * 3.2;
+    }
+    dog.g.position.set(dog.x, groundHeight(dog.x, dog.z) + Math.abs(Math.sin(dog.ph)) * 0.05, dog.z);
+    dog.g.rotation.y = dog.heading;
+    dog.tail.rotation.y = Math.sin(t * 11 + dog.ph) * 0.55;
+    dog.legs.forEach((leg, i) => { leg.rotation.x = Math.sin(dog.ph + (i % 2) * Math.PI) * (d > 0.7 ? 0.55 : 0.05); });
+    dog.g.visible = dist2d(px, pz, dog.x, dog.z) < 220;
+  }
+  if (!state.playing || introActive()) return;
+  // Conversaciones de pueblo cerca del jugador
+  ambientT.chat -= dt;
+  if (ambientT.chat <= 0) {
+    ambientT.chat = rand(7, 15);
+    const near = peds.filter(p => !p.isGuard && !p.stationary && !p.isWorker && !p.isBoss && !p.isKid &&
+      p.fallen <= 0 && p.scared <= 0 && dist2d(px, pz, p.x, p.z) < 30 && dist2d(px, pz, p.x, p.z) > 4);
+    if (near.length) shout(pick(near), pick(CHAT_LINES), 2.3);
+  }
+  // Ambiente sonoro suave según hora y sitio
+  if (AC && !state.muted) {
+    ambientT.bird -= dt; ambientT.cricket -= dt; ambientT.water -= dt;
+    if (isDay && ambientT.bird <= 0) { sfx.bird(); ambientT.bird = rand(2.5, 7); }
+    if (!isDay && ambientT.cricket <= 0) { sfx.cricket(); ambientT.cricket = rand(1.6, 4); }
+    const nearWater = dist2d(px, pz, 28, 420) < 130 || (px > 225 && px < 355 && pz > -80 && pz < 300);
+    if (nearWater && ambientT.water <= 0) { sfx.water(); ambientT.water = rand(1.2, 2.6); }
+  }
+  // Campanas de la iglesia a las horas en punto (tope de toques, sin atronar)
+  const bellHour = Math.floor(state.time);
+  if (bellHour !== lastBellHour) {
+    lastBellHour = bellHour;
+    const strikes = Math.min(bellHour % 12 || 12, 4);
+    const dChurch = dist2d(px, pz, 34, -26);
+    const vol = clamp(0.16 - dChurch / 2600, 0.035, 0.14);
+    for (let i = 0; i < strikes; i++) setTimeout(() => sfx.bell(vol), i * 1150);
+    if (dChurch < 130) toast(`🔔 Campanas de la Esperanza: las ${String(bellHour).padStart(2, '0')}:00 en Calanda.`, 3);
+  }
+  // Pesca
+  if (fishing.phase !== 'idle') {
+    fishing.t += dt;
+    player.armR.rotation.x = -0.95 + Math.sin(t * 1.8) * 0.08;
+    if (state.inCar || (fishing.spot && dist2d(px, pz, fishing.spot.x, fishing.spot.z) > 9)) {
+      fishing.phase = 'idle'; fishingRod.visible = false;
+      toast('🎣 Recoges la caña. El embalse seguirá ahí.', 2.4);
+    } else if (fishing.phase === 'waiting' && fishing.t >= fishing.biteAt) {
+      fishing.phase = 'bite'; fishing.t = 0;
+      sfx.splash();
+      toast('🎣 ¡Pica! ¡Pulsa Acción/E ahora!', 1.6);
+      spawnParticles(px + Math.sin(playerState.heading) * 5, 0.7, pz + Math.cos(playerState.heading) * 5, 0x9fd4ee, 10, 2, 0.7);
+    } else if (fishing.phase === 'bite' && fishing.t > 1.45) {
+      fishing.phase = 'idle'; fishingRod.visible = false;
+      toast('🎣 Se ha escapado… otra vez será. Sin prisas.', 2.8);
+    }
+  }
+  drumCd = Math.max(0, drumCd - dt);
+  petancaCd = Math.max(0, petancaCd - dt);
+  if (petancaAnim) {
+    petancaAnim.t += dt / 1.15;
+    const k = Math.min(1, petancaAnim.t);
+    petancaBall.position.set(
+      lerp(petancaAnim.x0, petancaAnim.x1, k),
+      groundHeight(petancaAnim.x1, petancaAnim.z1) + 0.24 + Math.sin(k * Math.PI) * 1.5,
+      lerp(petancaAnim.z0, petancaAnim.z1, k));
+    if (k >= 1) {
+      const d = dist2d(petancaAnim.x1, petancaAnim.z1, PETANCA.x, PETANCA.z);
+      petancaAnim = null;
+      if (d < 2.1) {
+        state.petancaWins++; state.money += 15; sfx.money();
+        toast(`🎯 ¡Pegada al boliche! Los abuelos aplauden: +15 € (petancas ganadas: ${state.petancaWins})`, 3.8);
+        save(); updateHUD();
+      } else toast(d < 4 ? '🎯 Cerca, cerca… «¡Casi, chaval!»' : '🎯 Lejos del boliche. «La próxima, con más muñeca.»', 3);
+      setTimeout(() => { petancaBall.visible = false; }, 2600);
+    }
+  }
+  // Carrera tranquila por aros verdes, sin fallar nunca
+  if (RACE.idx >= 0) {
+    RACE.t += dt;
+    raceMarker.rotation.y += dt * 1.4;
+    const [rx, rz] = RACE.points[RACE.idx];
+    if (dist2d(px, pz, rx, rz) < 7) {
+      RACE.idx++;
+      sfx.pickup();
+      spawnParticles(rx, 2.4, rz, 0x51d88a, 16, 3.4, 1);
+      if (RACE.idx >= RACE.points.length) {
+        const reward = Math.max(30, Math.round(110 - RACE.t * 0.55));
+        state.money += reward; state.racesDone++;
+        RACE.best = RACE.best ? Math.min(RACE.best, RACE.t) : RACE.t;
+        toast(`🏁 Carrera tranquila completada en ${Math.round(RACE.t)} s: +${reward} €. Sin prisas, como debe ser.`, 4.5);
+        sfx.mission(); RACE.idx = -1; raceMarker.visible = false;
+        save(); updateHUD();
+      } else {
+        const [nx, nz] = RACE.points[RACE.idx];
+        raceMarker.position.set(nx, groundHeight(nx, nz), nz);
+        toast(`🏁 Aro ${RACE.idx}/${RACE.points.length} · ${Math.round(RACE.t)} s · sigue el aro verde`, 2.6);
+      }
+    }
+  }
+}
+
 // --- Día/noche, cámara, zonas y mapas --------------------------------------
 const skyDay = new THREE.Color(0x87bfe8), skyDusk = new THREE.Color(0xf2a56b),
       skyNight = new THREE.Color(0x0d1526), fogDay = new THREE.Color(0xa8c8e8), tmpColor = new THREE.Color();
@@ -3208,6 +4059,7 @@ function updateSky(dt) {
   MAT.lampHead.emissiveIntensity = night * 2.6;
   MAT.window.emissiveIntensity = night * 0.85;
   plazaLight.intensity = night * 260;
+  if (christmasLights) christmasLights.material.opacity = 0.18 + night * 0.82;
   for (const car of cars) {
     car.headMat.emissiveIntensity = night * 2.4;
     car.tailMat.emissiveIntensity = 0.25 + night * 1.4;
@@ -3696,6 +4548,11 @@ function startGame(continueSave) {
       state.money = s.money ?? 60; state.mission = s.mission ?? 0; state.step = s.step ?? 0; state.time = s.time ?? 10.2;
       // Guardados antiguos sin la marca: si ya había progreso, la escena quedó atrás
       state.mohamedDone = s.mohamed ?? (state.mission > 0 || state.step > 0);
+      state.eyes = new Set(Array.isArray(s.eyes) ? s.eyes : []);
+      state.photos = new Set(Array.isArray(s.photos) ? s.photos : []);
+      state.playTime = s.playTime || 0;
+      state.fishCaught = s.fishCaught || 0; state.drumPlays = s.drumPlays || 0;
+      state.petancaWins = s.petancaWins || 0; state.racesDone = s.racesDone || 0;
     }
   } else state.mohamedDone = false;
   state.playing = true;
@@ -3704,14 +4561,15 @@ function startGame(continueSave) {
   if ('ontouchstart' in window) $('touch').classList.remove('hidden');
   if (!state.mohamedDone) { startIntro(continueSave); return; } // primero, Mohamed
   const m = MISSIONS[state.mission];
-  if (m) { if (!continueSave || state.step === 0) showDialog(m.intro); beginStep(); toast('Misión: ' + m.title, 4); }
-  else { marker.visible = false; toast('Buñuel City libre: historia completada 🥁', 4); }
+  syncEyes();
+  if (m) { if (!continueSave || state.step === 0) showDialog(m.intro); beginStep(); objectiveToast('📜 ' + m.title + ' · mundo libre, sin prisas · pulsa 📜 o J'); }
+  else { marker.visible = false; toast('Buñuel City libre 🥁 Busca ojos 👁, pesca, tambor, fotos…', 4); }
   updateHUD();
 }
 $('btn-play').onclick = () => startGame(false);
 {
   const s = loadSave();
-  if (s && (s.mission > 0 || s.step > 0)) {
+  if (s && (s.mission > 0 || s.step > 0 || (s.eyes && s.eyes.length))) {
     const btn = $('btn-continue');
     btn.classList.remove('hidden');
     btn.textContent = `Continuar · misión ${Math.min(s.mission + 1, MISSIONS.length)} de ${MISSIONS.length}`;
@@ -3727,8 +4585,11 @@ function animate(now) {
   if (state.playing && !state.paused && !state.bigmap) {
     if (introActive()) updateIntro(dt, t);
     else if (state.inCar) updateDriving(dt); else updatePlayer(dt, t);
+    state.playTime += dt;
+    if (objectiveToastT > 0) { objectiveToastT -= dt; if (objectiveToastT <= 0) $('objective-toast').classList.add('hidden'); }
     updateTraffic(dt);
     updatePeds(dt, t);
+    updateLiving(dt, t);
     updatePolice(dt, t);
     updateCalandina(dt, t);
     updateKebabs(dt, t);
@@ -3745,7 +4606,7 @@ function animate(now) {
     const a = t * 0.07;
     camera.position.set(Math.sin(a) * 85, 34 + Math.sin(t * 0.16) * 6, 10 + Math.cos(a) * 85);
     camera.lookAt(0, 7, -8);
-    updateTraffic(dt); updatePeds(dt, t); updateCalandina(dt, t); updateKebabs(dt, t);
+    updateTraffic(dt); updatePeds(dt, t); updateLiving(dt, t); updateCalandina(dt, t); updateKebabs(dt, t);
   }
   if (marker.visible) {
     ringM.scale.setScalar(1 + Math.sin(t * 4) * 0.13);
@@ -3776,4 +4637,8 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   TELEPORT_DESTINATIONS, MAP_LABELS, bigmapLabelAt, teleportSel, teleportTo, ALCANIZ, kebabs, inKebab, kebabAt, buyKebab, updateKebabs,
   findSafeTeleport, isSafeTeleportPoint, teleportInWater, teleportPlaceName,
   bigmapToWorld, toggleBigmap, teleportBlockedReason, inWater, policeCars,
+  EYES, eyeObjs, syncEyes, collectEye, updateEyes, PHOTO_SPOTS, FISH_SPOTS, fishing, fishingPress,
+  playDrum, takePhoto, playPetanca, startRace, RACE, DRUM_SPOT, PETANCA,
+  toggleMissionBox, objectiveToast, renderProgress, showPauseSection, togglePause,
+  cycleRadio, RADIO_STATIONS, updateLiving, routineSpot, dogs, kidPeds, seatedPeds, birds, bus,
   get calandinaTruck() { return calandinaTruck; } };

@@ -22,6 +22,7 @@
       <div id="stars" title="Nivel de búsqueda"></div>
       <div id="money">0 €</div>
       <div id="clock">10:00</div>
+      <div id="eyes" title="Ojos de Buñuel coleccionados">👁 0/30</div>
       <div id="health-bar"><div id="health-fill"></div><span id="health-text">100</span></div>
       <div id="speed" class="hidden">0 km/h</div>
     </div>
@@ -31,6 +32,7 @@
       <div id="mission-text"></div>
       <div id="mission-timer"></div>
     </div>
+    <div id="objective-toast" class="hidden"></div>
     <div id="toast" class="hidden"></div>
     <div id="poi-card" class="hidden"><div id="poi-name"></div><div id="poi-desc"></div></div>
     <div id="prompt" class="hidden"></div>
@@ -45,6 +47,8 @@
       <div id="choice-hint">Pulsa <kbd>1</kbd> / <kbd>2</kbd> o elige con las flechas y <kbd>Enter</kbd></div>
     </div>
     <div id="hud-buttons">
+      <button id="btn-mission" title="Ver / ocultar objetivo de misión (J)">📜</button>
+      <button id="btn-radio" title="Radio del coche (Q)">📻</button>
       <button id="btn-mute" title="Silencio (M)">🔊</button>
       <button id="btn-pause" title="Pausa (P)">⏸</button>
       <button id="btn-map" title="Mapa completo (Tab)">🗺</button>
@@ -84,12 +88,13 @@
         <div><kbd>G</kbd></div><div>Sirena (en una patrulla robada)</div>
         <div><kbd>H</kbd> · <kbd>C</kbd></div><div>Claxon · cámara</div>
         <div><kbd>Tab</kbd> / 🗺</div><div>Mapa completo y <strong>teletransporte</strong>: toca una etiqueta o punto de lugar para teletransportarte directamente allí (solo etiquetas, cada una con su buen sitio de llegada). El minimapa gira con la cámara, como en los GTA</div>
-        <div><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>M</kbd></div><div>Pausa · música y sonido on/off</div>
+        <div><kbd>J</kbd> / 📜</div><div>Ver u ocultar el objetivo de misión (oculto por defecto: manda el mundo libre)</div>
+        <div><kbd>Q</kbd> / 📻</div><div>Radio en el coche: jota/guitarra · techno suave · tambores · apagada</div>
+        <div><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>M</kbd></div><div>Menú de pausa (progreso, coleccionables, controles) · música y sonido on/off</div>
       </div>
       <p class="small">En móvil: joystick virtual, un botón grande ✋ de Acción contextual
       (el aviso dice qué hará: recoger, hablar, robar, calibrar…) y arrastrar para la cámara.
-      La cadena de misiones recorre la historia real del pueblo, con Buñuel como hilo
-      conductor, y guarda tu progreso. Al empezar, Mohamed te espera en la plaza
+      El mundo libre manda: vecinos con rutinas, terrazas, perros, pesca en el embalse, tambor en la plaza, fotos, petanca, carreras tranquilas y 30 ojos de Buñuel 👁 escondidos para coleccionar. Las misiones de la historia están ahí, sin prisas y como algo secundario: el objetivo va oculto y lo despliegas con 📜 o la tecla J cuando quieras. Al empezar, Mohamed te espera en la plaza
       con una pequeña petición… elige bien. Y sí: es la ciudad sin ley — puedes pegar,
       robar coches y patrullas, atracar la tienda o romper farolas… pero si hay
       testigos, la Guardia Civil te pondrá estrellas. Sin sangre: todo de comedia.</p>
@@ -97,22 +102,42 @@
     </div>
   </div>
   <div id="pause-screen" class="hidden">
-    <div class="panel small-panel">
-      <h2>Pausa</h2>
-      <p>El tambor descansa un momento.</p>
-      <p class="small"><kbd>E</kbd> / botón ✋ es la <strong>Acción contextual</strong> única:
-      recoger, hablar, usar la calibradora, entrar/robar coches, carterismo (solo por
-      la espalda) y atraco a la tienda (solo por su lateral). El aviso en pantalla
-      dice siempre qué hará. Separados: <kbd>F</kbd>/clic puñetazo · <kbd>G</kbd> sirena
-      de patrulla robada · claxon y salto/derrape.
-      Con <kbd>Tab</kbd> o 🗺 abres el mapa y puedes <strong>teletransportarte</strong>:
-      toca una etiqueta de lugar (o un botón de destino rápido) para teletransportarte directamente allí. Solo etiquetas: cada una te deja en un buen sitio mirando al lugar, también Alcañiz 🥙 y sus kebabs, donde puedes entrar y comprar con el botón de Acción.
-      En coche viajas con el coche; las estrellas no se borran.
-      Con testigos suben las estrellas; aléjate de la policía para que bajen.
-      Si te detienen: multa y botín confiscado.</p>
-      <button id="btn-resume">Seguir jugando</button>
-      <button id="btn-restart" class="secondary">Reiniciar historia</button>
-      <p class="small"><a href="https://berniboom22.github.io/bunuel-city-classic/">Versión clásica 2D «Buñuel City Classic»</a></p>
+    <div class="panel pause-panel">
+      <h2>⏸ Pausa</h2>
+      <p class="pause-sub">Buñuel City · el tambor descansa un momento</p>
+      <div id="pause-menu">
+        <button id="btn-resume">▶ Continuar</button>
+        <button id="btn-progress" class="secondary">📊 Progreso y coleccionables</button>
+        <button id="btn-controls" class="secondary">🎮 Controles</button>
+        <button id="btn-pause-sound" class="secondary">🔊 Sonido: activado</button>
+        <button id="btn-restart" class="secondary danger">↺ Reiniciar historia</button>
+      </div>
+      <div id="pause-progress" class="hidden">
+        <div id="progress-summary"></div>
+        <h3>📜 Misiones</h3>
+        <div id="progress-missions" class="progress-list"></div>
+        <h3>👁 Ojos de Buñuel por zonas</h3>
+        <div id="progress-eyes" class="progress-list"></div>
+        <h3>📸 Fotos y actividades</h3>
+        <div id="progress-activities" class="progress-list"></div>
+        <button id="btn-progress-back" class="secondary">← Volver al menú</button>
+      </div>
+      <div id="pause-controls" class="hidden">
+        <div class="controls-grid pause-controls-grid">
+          <div><kbd>W A S D</kbd></div><div>Moverse · conducir</div>
+          <div><kbd>E</kbd> / ✋</div><div><strong>Acción contextual</strong>: recoger, hablar, pescar, tocar el tambor, foto, petanca, entrar/robar vehículos, carterismo por la espalda, atraco por el lateral de la tienda… El aviso dice qué hará</div>
+          <div><kbd>J</kbd> / 📜</div><div>Mostrar u ocultar el objetivo de misión</div>
+          <div><kbd>Q</kbd> / 📻</div><div>Radio del coche (jota · techno · tambores · apagada)</div>
+          <div><kbd>F</kbd> / clic</div><div>Puñetazo</div>
+          <div><kbd>Espacio</kbd></div><div>Saltar · derrape</div>
+          <div><kbd>Shift</kbd> · <kbd>H</kbd> · <kbd>G</kbd> · <kbd>C</kbd></div><div>Correr · claxon · sirena de patrulla robada · cámara</div>
+          <div><kbd>Tab</kbd> / 🗺</div><div>Mapa y teletransporte tocando etiquetas de lugar</div>
+          <div><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>M</kbd></div><div>Pausa · silencio</div>
+        </div>
+        <p class="small">En móvil: joystick, botón grande ✋ de Acción y botones 📜 🗺 📻 ⏸ en el HUD. Las misiones no castigan por tiempo: el reloj solo da un bonus si vas rápido. Recoge los 30 ojos de Buñuel 👁 pasando por encima, a pie o en coche.</p>
+        <button id="btn-controls-back" class="secondary">← Volver al menú</button>
+      </div>
+      <p class="small"><a href="https://berniboom22.github.io/bunuel-city-classic/">Versión clásica 2D «Buñuel City Classic» →</a></p>
     </div>
   </div>
   <div id="bigmap-screen" class="hidden">

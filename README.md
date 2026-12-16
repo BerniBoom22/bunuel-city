@@ -48,8 +48,10 @@ python3 -m http.server 8000
 | `G` | Sirena (en una patrulla robada) |
 | `H` | Claxon (los peatones se apartan) |
 | `C` | Cambiar distancia de cámara |
+| `J` / botón 📜 | Mostrar u ocultar el **objetivo de misión** (oculto por defecto) |
+| `Q` / botón 📻 | **Radio del coche**: jota/guitarra · techno suave · tambores · apagada |
 | `Tab` / botón 🗺 | Mapa completo y **teletransporte** (ver abajo) |
-| `P` / `Esc` | Pausa |
+| `P` / `Esc` | **Menú de pausa claro**: continuar, progreso y coleccionables, controles, sonido, reiniciar (con confirmación) |
 | `M` | Silencio |
 
 En móvil: joystick virtual, un **botón grande ✋ de Acción contextual** (el
@@ -117,7 +119,56 @@ dos opciones (botones, teclas `1`/`2` o flechas + `Enter`):
 La escena solo ocurre al empezar de cero (o al reiniciar la historia): si
 cargas una partida guardada en la que ya le diste el cigarro, no se repite.
 
-## La historia: 10 misiones por los típicos de Calanda
+## Mundo libre primero 🌍
+
+El **mundo libre y detallado manda**; las misiones son secundarias y sin
+prisas. El cuadro de objetivo va **oculto por defecto**: cuando llega un
+objetivo nuevo aparece un aviso breve («📜 Nuevo objetivo») y lo despliegas
+con el botón 📜 o la tecla `J` solo si quieres verlo. El marcador del
+minimapa sigue visible siempre. Los temporizadores de misión ya no castigan:
+solo dan un **bonus de rapidez** si llegas antes de que se agoten.
+
+- **Vecinos con rutinas**: recados por la mañana (tienda, bar, farmacia),
+  plaza y terrazas por la tarde, a casa de noche; abuelos sentados de
+  tertulia, niños persiguiendo una pelota, perros acompañando a su dueño,
+  conversaciones con bocadillos y reacciones según la hora.
+- **Tráfico variado**: coches, furgonetas, camiones hacia La Calandina,
+  tractores por la huerta, autobús Calanda·Alcañiz que para en la plaza,
+  motos con conductor y **bicis cogibles** (también tractor y autobús, si te
+  atreves con las estrellas).
+- **Detalle**: terrazas con sombrillas, tiendas con nombre (panadería,
+  peluquería, estanco, ferretería…), ropa tendida, macetas con geranios,
+  grafiti surrealista de Buñuel, matrículas variadas, pájaros en el cielo y
+  **luces de Navidad** sobre la plaza y la Calle Mayor que brillan de noche.
+- **Ambiente sonoro**: pájaros de día, grillos de noche, agua junto al río y
+  el embalse, **campanas de la iglesia a las horas en punto** y radio en el
+  coche con `Q`/📻 (jota y guitarra, techno suave, tambores de Calanda o
+  apagada). Todo con el botón de silencio 🔊/🔇 o `M`.
+- **Actividades tranquilas** con el botón de Acción/E: **pescar** en la
+  orilla o la presa del embalse (espera a que pique y tira en el momento
+  justo), **tocar el tambor** en la plaza (los vecinos se acercan),
+  **fotos en 6 miradores** (+25 € la primera vez), **petanca** con los
+  abuelos en la Plaza de la Hoya y **carrera tranquila** por 5 aros verdes,
+  sin fallar nunca.
+
+### Coleccionables: los 30 ojos de Buñuel 👁
+
+Escondidos por lugares emblemáticos (plaza, CBC, Pilar, castillo, huerta,
+almazara, Los Arcos, embalse, Desierto, La Calandina, Alcañiz y sus kebabs…)
+hay **30 ojos de Buñuel** flotando y girando, guiño a «Un perro andaluz». Se
+recogen **pasando por encima**, a pie o en vehículo; el contador 👁 va en el
+HUD, se guarda en `localStorage` y al completar los 30 hay recompensa de
+500 €. El progreso por zonas se ve en el menú de pausa.
+
+### Menú de pausa y progreso ⏸
+
+Con `P`/`Esc` o el botón ⏸: **Continuar**, **Progreso y coleccionables**
+(misiones completadas/total con lista y estado, ojos por zonas, fotos,
+peces, redobles, petancas, carreras, dinero y tiempo jugado), **Controles**,
+**Sonido on/off**, **Reiniciar historia** (con confirmación en dos toques) y
+enlace a Buñuel City Classic.
+
+## La historia: 10 misiones por los típicos de Calanda (secundarias, sin prisas)
 
 Con **Buñuel como hilo conductor**, la cadena de misiones recorre la historia
 y los típicos del pueblo, con diálogos, marcadores 3D y en el minimapa,
@@ -129,8 +180,7 @@ recompensas en euros y guardado de progreso en `localStorage`:
    milagro del Pilar de 1640.
 3. **La Rompida de la Hora** — recoge tu tambor y sigue la ruta de la
    procesión hasta romper en la Plaza de España.
-4. **Melocotón tardío D.O.** — cosecha contrarreloj en la huerta del
-   Guadalope y entrega en la cooperativa.
+4. **Melocotón tardío D.O.** — cosecha en la huerta del Guadalope y entrega en la cooperativa (sin prisas: el reloj solo da bonus).
 5. **Oro líquido: aceite del Bajo Aragón** — recoge cajas de olivas en el
    olivar, muele en la almazara y reparte el aceite nuevo.
 6. **El agua de Los Arcos** — Puente Nuevo, acueducto y la Nevera.
@@ -142,7 +192,7 @@ recompensas en euros y guardado de progreso en `localStorage`:
     junto a la A-226: recoge 6 cajas en la huerta, pasa por la báscula,
     descarga en el muelle, calibra melocotones en la línea (Acción/E cuando
     crucen la zona verde), carga el camión frigorífico en expediciones y
-    escolta la salida hacia Alcañiz contra reloj.
+    escolta la salida hacia Alcañiz a tu ritmo (bonus si llegas pronto).
 
 Al terminar, el mundo queda libre: recoge melocotones en la huerta, reparte
 aceite desde la almazara o melocotones desde la cooperativa, haz **turnos
@@ -197,9 +247,10 @@ reapareces en la Plaza de España.
   conducir y personaje articulado que camina, corre y salta.
 - **Conducción arcade**: aceleración, freno/marcha atrás, giro según
   velocidad, derrape con freno de mano, daños y humo, faros de noche.
-- **Mundo vivo**: tráfico con IA por rutas que frena y pita, peatones que
-  pasean, se apartan, gritan con bocadillo y huyen, guardias civiles a pie
-  que patrullan y persiguen, policía con sirenas y detención.
+- **Mundo vivo**: vecinos con rutinas según la hora, perros, niños, abuelos
+  de tertulia, terrazas, tráfico variado (autobús con parada, tractores,
+  camiones, motos y bicis cogibles), pájaros, luces de Navidad, ambiente
+  sonoro (pájaros, grillos, agua, campanas) y radio en el coche.
 - **Ciclo día/noche** con sol, luna, estrellas, nubes, sombras, farolas y
   ventanas encendidas; música de fondo procedural de guitarra española
   suave y efectos (motor, claxon, sirenas, recogidas; el tambor solo suena
@@ -237,8 +288,8 @@ README.md    Este archivo
 
 - [ ] Interior visitable del Centro Buñuel con minijuego surrealista.
 - [ ] Semana Santa: procesión y rompida multitudinaria en la plaza.
-- [ ] Barcas en el embalse y pesca en el Guadalope.
-- [ ] Más vehículos: moto y cosechadora.
+- [ ] Barcas en el embalse.
+- [ ] Más vehículos: cosechadora.
 - [ ] Recados entre pueblos (Andorra y Mas de las Matas; Alcañiz ya está, con sus kebabs).
 
 ## Licencia

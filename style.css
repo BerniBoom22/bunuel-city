@@ -97,3 +97,33 @@ kbd{background:#222a44;border:1px solid #4a587f;border-bottom-width:3px;border-r
   #bigmap-bar button{padding:13px 20px;font-size:16px}
   #bigmap-destinations button{padding:11px 15px}
 }
+
+/* --- Gran actualización: objetivo oculto, pausa clara y progreso --- */
+#eyes{font-size:17px;font-weight:800;color:#ffe9a8;margin-top:2px}
+#objective-toast{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:rgba(10,14,28,.78);border:1px solid rgba(255,209,102,.7);color:#ffe9b0;font-weight:700;font-size:14.5px;padding:8px 16px;border-radius:999px;text-align:center;max-width:88vw;box-shadow:0 6px 18px rgba(0,0,0,.45);pointer-events:none;animation:objective-in .25s ease-out}
+@keyframes objective-in{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+#btn-mission.has-new{animation:mission-pulse 1s ease-in-out 4;border-color:#ffd166;background:rgba(122,82,16,.85)}
+@keyframes mission-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.22)}}
+.pause-panel{max-width:560px;max-height:94vh;overflow-y:auto;text-align:center}
+.pause-sub{opacity:.88;margin-bottom:14px}
+.pause-panel button.danger{color:#ffb3ab;border:1px solid rgba(255,120,110,.55)}
+.pause-panel button.danger.confirm{background:linear-gradient(180deg,#e63946,#b23a48);color:#fff}
+.pause-panel h3{text-align:left;margin:16px 4px 8px;color:#ffd166;font-size:16px;letter-spacing:.04em}
+#progress-summary{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:6px 0 4px}
+#progress-summary .stat{background:rgba(255,255,255,.09);border:1px solid rgba(255,209,102,.35);border-radius:12px;padding:10px 8px;font-size:13px;line-height:1.35}
+#progress-summary .stat b{display:block;font-size:19px;color:#ffe9a8}
+.progress-list{text-align:left;font-size:14px;line-height:1.35}
+.progress-list .row{display:flex;justify-content:space-between;gap:12px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.055);margin-bottom:5px}
+.progress-list .row.done{opacity:.92}
+.progress-list .row.current{outline:1.5px solid #ffd166;background:rgba(255,209,102,.14)}
+.progress-list .row.pending{opacity:.62}
+.progress-list .st{flex:none;font-weight:800}
+.pause-controls-grid{max-width:500px}
+@media (max-width:700px){
+  #objective-toast{top:150px;font-size:13.5px}
+  #eyes{font-size:15px}
+  .pause-panel{padding:20px 16px}
+  #progress-summary{grid-template-columns:repeat(2,1fr)}
+  .progress-list{font-size:13.5px}
+  #hud-buttons button{width:42px;height:42px;font-size:17px}
+}
