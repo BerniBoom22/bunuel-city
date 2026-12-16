@@ -48,7 +48,7 @@ python3 -m http.server 8000
 | `G` | Sirena (en una patrulla robada) |
 | `H` | Claxon (los peatones se apartan) |
 | `C` | Cambiar distancia de cámara |
-| `Tab` | Mapa completo |
+| `Tab` / botón 🗺 | Mapa completo y **teletransporte** (ver abajo) |
 | `P` / `Esc` | Pausa |
 | `M` | Silencio |
 
@@ -59,6 +59,28 @@ saltar/derrapar, correr y el claxon. Prioridad del contexto: misión →
 coche → robo → servicios/recoger/hablar; el carterismo exige estar a la
 espalda de la víctima y el atraco, en el lateral de la tienda, así que
 ningún delito se activa por accidente al pasar.
+
+### Teletransporte mediante el mapa ⚡
+
+Abre el mapa completo con `Tab` o el botón 🗺. Las **etiquetas y puntos
+de lugar** del mapa (Plaza de España, Centro Buñuel, La Calandina, el
+embalse…) son tocables, con zona de toque generosa y resaltado al pasar
+por encima: **tocar una etiqueta te teletransporta directamente a ese
+lugar**, a su punto de llegada seguro junto al sitio. También puedes
+**tocar cualquier otro punto** para marcar destino libre (al pasar el
+ratón ves el nombre de la zona más cercana) y confirmar con el botón
+**⚡ Teletransportarse** o con `Enter`; el doble clic va directo. Y hay
+**botones de destino rápido** que también van directos: Plaza de España, Centro
+Buñuel, Templo del Pilar, La Calandina, huerta, almazara, Los Arcos, Puente
+Nuevo, orilla del embalse, Desierto, plaza de toros y Monte Calvario.
+
+El destino siempre es seguro: apareces en suelo firme a la altura del
+terreno, y si marcas dentro de un edificio, en el río o en el embalse, el
+juego te deja en el **punto libre más cercano** (con aviso). Si vas **en
+coche, viajas con el coche** a la carretera más cercana, parado y bien
+orientado. Las **estrellas no se borran**: la Guardia Civil tendrá que
+venir hasta ti. Durante la escena de Mohamed o una conversación, el
+teletransporte queda bloqueado, y el marcador de misión no se pierde.
 
 ## Escena inicial: Mohamed 🚬
 

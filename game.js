@@ -1559,6 +1559,7 @@ const sfx = {
   shout: () => tone(620, 0.22, 'sawtooth', 0.028, 880),
   alarm: () => { for (let i = 0; i < 6; i++) { tone(880, 0.16, 'square', 0.035, null, i * 0.34); tone(660, 0.16, 'square', 0.035, null, i * 0.34 + 0.17); } },
   register: () => { tone(1560, 0.09, 'triangle', 0.1); noiseBurst(0.16, 0.06, 3000); tone(1180, 0.2, 'triangle', 0.1, null, 0.12); },
+  teleport: () => { tone(392, 0.34, 'sine', 0.09, 1175); tone(784, 0.3, 'triangle', 0.07, 1568, 0.07); noiseBurst(0.22, 0.035, 3200); },
 };
 
 // --- Música de fondo: guitarra española suave (cadencia andaluza) -----------
@@ -1767,6 +1768,12 @@ addEventListener('keydown', e => {
     }
     return;
   }
+  if (state.bigmap) { // con el mapa abierto solo se teletransporta o se cierra
+    if (e.code === 'Tab' || e.code === 'KeyP' || e.code === 'Escape') toggleBigmap();
+    else if (e.code === 'Enter') confirmTeleport();
+    else if (e.code === 'KeyM') toggleMute();
+    return;
+  }
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyF') punch();
   if (e.code === 'KeyR') crimeInteract();
@@ -1879,10 +1886,22 @@ function togglePause(force) {
   state.paused = force !== undefined ? force : !state.paused;
   $('pause-screen').classList.toggle('hidden', !state.paused);
 }
+function teleportBlockedReason() {
+  if (!state.playing) return 'Empieza la partida para usar el mapa.';
+  if (introActive()) return 'Ahora no: Mohamed está esperando tu respuesta…';
+  if (state.paused) return 'Cierra la pausa para abrir el mapa.';
+  if (state.dialogQueue.length || state.dialogT > 0) return 'Espera a que termine la conversación para teletransportarte.';
+  return '';
+}
 function toggleBigmap() {
+  if (!state.bigmap) {
+    const blocked = teleportBlockedReason();
+    if (blocked) { toast('🗺 ' + blocked); return false; }
+  }
   state.bigmap = !state.bigmap;
   $('bigmap-screen').classList.toggle('hidden', !state.bigmap);
-  if (state.bigmap) drawBigmap();
+  if (state.bigmap) { updateBigmapDestUI(); drawBigmap(); }
+  return true;
 }
 $('btn-mute').onclick = toggleMute;
 setMuted(state.muted); // refleja el estado guardado en el botón 🔊/🔇
@@ -1890,7 +1909,8 @@ $('btn-pause').onclick = () => togglePause();
 $('btn-map').onclick = toggleBigmap;
 $('btn-camera').onclick = () => { state.camMode = (state.camMode + 1) % 3; };
 $('btn-resume').onclick = () => togglePause(false);
-$('bigmap-screen').onclick = toggleBigmap;
+// Tocar el fondo del mapa lo cierra; tocar el mapa en sí marca destino
+$('bigmap-screen').onclick = e => { if (e.target === $('bigmap-screen')) toggleBigmap(); };
 $('btn-restart').onclick = () => {
   localStorage.removeItem(SAVE_KEY);
   togglePause(false);
@@ -2971,6 +2991,299 @@ function drawMinimap() {
   mm.fillText('N', nx, ny + 0.5);
   mm.textBaseline = 'alphabetic';
 }
+// --- Teletransporte mediante el mapa ----------------------------------------
+// Abrir el mapa (Tab / 🗺) y tocar una etiqueta/punto de lugar para
+// teletransportarse directamente allí; tocar cualquier otro punto lo marca
+// y se confirma con ⚡ (o doble clic directo). El destino se sanea:
+// nunca dentro de un edificio, en agua profunda ni en una ladera imposible;
+// si el punto elegido no vale, se busca el punto libre más cercano. En coche
+// se viaja con el coche a la carretera más cercana. Las estrellas no se
+// borran: la Guardia Civil tendrá que venir hasta ti.
+const TELEPORT_DESTINATIONS = [
+  { name: 'Plaza de España', icon: '🥁', x: 0, z: 26 },
+  { name: 'Centro Buñuel', icon: '🎬', x: -84, z: -12 },
+  { name: 'Templo del Pilar', icon: '⛪', x: 152, z: -64 },
+  { name: 'La Calandina', icon: '🍑', x: 330, z: 365 },
+  { name: 'Huerta del Guadalope', icon: '🌳', x: 400, z: 60 },
+  { name: 'Almazara · aceite', icon: '🫒', x: -150, z: 150 },
+  { name: 'Los Arcos', icon: '🌉', x: 205, z: 224 },
+  { name: 'Puente Nuevo', icon: '🌉', x: 285, z: 78 },
+  { name: 'Embalse (orilla)', icon: '💧', x: 70, z: 344 },
+  { name: 'Desierto de Calanda', icon: '🌲', x: -392, z: -262 },
+  { name: 'Plaza de toros', icon: '🐂', x: 196, z: 60 },
+  { name: 'Monte Calvario', icon: '⛰', x: -222, z: -114 },
+];
+// Etiquetas del mapa completo: tocables con zona generosa. x/z = donde se
+// dibuja la etiqueta; ax/az = punto de llegada seguro junto al sitio.
+const MAP_LABELS = [
+  { x: 0, z: 4, text: 'PLAZA DE ESPAÑA', name: 'Plaza de España', ax: 0, az: 26 },
+  { x: -84, z: -34, text: 'Centro Buñuel', name: 'Centro Buñuel', ax: -84, az: -12 },
+  { x: 158, z: -92, text: 'Templo del Pilar', name: 'Templo del Pilar', ax: 152, az: -64 },
+  { x: -152, z: 30, text: 'Plaza de la Hoya', name: 'Plaza de la Hoya', ax: -152, az: 38 },
+  { x: -116, z: 50, text: 'Arco de San Roque', name: 'Arco de San Roque', ax: -116, az: 38 },
+  { x: 196, z: 40, text: 'Plaza de toros', name: 'Plaza de toros', ax: 196, az: 62 },
+  { x: -222, z: -128, text: 'Monte Calvario', name: 'Monte Calvario', ax: -222, az: -114 },
+  { x: 212, z: 238, text: 'Los Arcos', name: 'Los Arcos', ax: 205, az: 224 },
+  { x: 288, z: 62, text: 'Puente Nuevo', name: 'Puente Nuevo', ax: 285, az: 78 },
+  { x: 28, z: 452, text: 'EMBALSE', name: 'Embalse de Calanda (orilla)', ax: 70, az: 344 },
+  { x: -392, z: -288, text: 'DESIERTO', name: 'Desierto de Calanda', ax: -392, az: -262 },
+  { x: 400, z: 90, text: 'HUERTA · melocotón', name: 'Huerta del Guadalope', ax: 400, az: 60 },
+  { x: -150, z: 168, text: 'ALMAZARA · aceite', name: 'Almazara · aceite del Bajo Aragón', ax: -150, az: 150 },
+  { x: -330, z: 250, text: 'OLIVARES', name: 'Olivares', ax: -330, az: 250 },
+  { x: CALANDINA.cx, z: CALANDINA.cz, text: '🍑 LA CALANDINA', name: 'La Calandina', ax: 330, az: 365, color: '#14532d' },
+  { x: -380, z: 130, text: 'N-211', name: 'N-211', ax: -380, az: 108 },
+  { x: 430, z: 140, text: 'N-420', name: 'N-420 · a Alcañiz', ax: 430, az: 112 },
+  { x: -140, z: -330, text: 'A-1407 Andorra', name: 'A-1407 · a Andorra', ax: -122, az: -330 },
+  { x: 420, z: 380, text: 'A-226 Mas de las Matas', name: 'A-226 · a Mas de las Matas', ax: 424, az: 352 },
+];
+const teleportSel = { hover: null, hoverLabel: null, dest: null }; // dest: {x,z,name,quick}
+const RIVER_LINES = [
+  { pts: [[300, -460], [292, -300], [300, -140], [288, 0], [292, 78], [262, 180], [215, 265], [150, 350], [70, 420]], half: 8.5 },
+  { pts: [[-560, -40], [-420, 6], [-300, 34], [-180, 58], [-60, 66], [80, 70], [200, 76], [292, 78]], half: 5.5 },
+];
+function distToSegment(px, pz, x1, z1, x2, z2) {
+  const dx = x2 - x1, dz = z2 - z1, L2 = dx * dx + dz * dz || 1;
+  const t = clamp(((px - x1) * dx + (pz - z1) * dz) / L2, 0, 1);
+  return { d: dist2d(px, pz, x1 + dx * t, z1 + dz * t), x: x1 + dx * t, z: z1 + dz * t, t };
+}
+const onBridge = (x, z) => distToSegment(x, z, 240, 86, 330, 70).d < 5.5;
+function teleportInWater(x, z) {
+  if (onBridge(x, z)) return false;
+  const ex = (x - 28) / 146, ez = (z - 452) / 96; // elipse del embalse
+  if (ex * ex + ez * ez < 0.97) return true;
+  for (const river of RIVER_LINES)
+    for (let i = 0; i < river.pts.length - 1; i++)
+      if (distToSegment(x, z, ...river.pts[i], ...river.pts[i + 1]).d < river.half + 2) return true;
+  return false;
+}
+function pointHitsCollider(x, z, radius) {
+  for (const c of colliders) {
+    const dx = x - c.x, dz = z - c.z;
+    if (Math.abs(dx) > c.hw + c.hd + radius || Math.abs(dz) > c.hw + c.hd + radius) continue;
+    const lx = dx * c.cos - dz * c.sin, lz = dx * c.sin + dz * c.cos;
+    if (Math.abs(lx) < c.hw + radius && Math.abs(lz) < c.hd + radius) return true;
+  }
+  return false;
+}
+function isSafeTeleportPoint(x, z, radius) {
+  if (x < WORLD.minX + 4 || x > WORLD.maxX - 4 || z < WORLD.minZ + 4 || z > WORLD.maxZ - 4) return false;
+  if (teleportInWater(x, z) || pointHitsCollider(x, z, radius)) return false;
+  if (!onBridge(x, z)) { // nada de aparecer en una ladera imposible
+    const h = groundHeight(x, z);
+    for (const [ox, oz] of [[3, 0], [-3, 0], [0, 3], [0, -3]])
+      if (Math.abs(groundHeight(x + ox, z + oz) - h) > 2.4) return false;
+  }
+  return true;
+}
+function nearestRoadPoint(x, z, radius) {
+  const candidates = [];
+  for (const [x1, z1, x2, z2, w] of ROADS) {
+    const seg = distToSegment(x, z, x1, z1, x2, z2);
+    if (seg.d > 95) continue;
+    const len = dist2d(x1, z1, x2, z2), steps = Math.max(1, Math.floor(len / 9));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, cx = lerp(x1, x2, t), cz = lerp(z1, z2, t);
+      candidates.push({ x: cx, z: cz, d: dist2d(x, z, cx, cz), heading: Math.atan2(x2 - x1, z2 - z1) });
+    }
+    candidates.push({ x: seg.x, z: seg.z, d: seg.d, heading: Math.atan2(x2 - x1, z2 - z1) });
+  }
+  candidates.sort((a, b) => a.d - b.d);
+  for (const c of candidates) if (isSafeTeleportPoint(c.x, c.z, radius)) return c;
+  return null;
+}
+function findSafeTeleport(x, z, inCar = false) {
+  const radius = inCar ? 1.9 : 0.65;
+  x = clamp(x, WORLD.minX + 4, WORLD.maxX - 4);
+  z = clamp(z, WORLD.minZ + 4, WORLD.maxZ - 4);
+  if (inCar) { // con el coche, a la carretera/superficie más cercana
+    const road = nearestRoadPoint(x, z, radius);
+    if (road) return { x: road.x, z: road.z, heading: road.heading, adjusted: road.d > 2, viaRoad: true };
+  }
+  if (isSafeTeleportPoint(x, z, radius)) return { x, z, adjusted: false };
+  for (let r = 3; r <= 130; r += 3) { // anillos crecientes: el libre más cercano
+    const n = Math.max(12, Math.floor(r * 1.6));
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI + i / n * Math.PI * 2, cx = x + Math.sin(a) * r, cz = z + Math.cos(a) * r; // primero hacia el norte
+      if (isSafeTeleportPoint(cx, cz, radius)) return { x: cx, z: cz, adjusted: true };
+    }
+  }
+  return null;
+}
+function teleportPlaceName(x, z) {
+  let poi = null, pd = 95;
+  for (const p of POIS) { const d = dist2d(x, z, p.x, p.z); if (d < pd) { pd = d; poi = p; } }
+  if (poi) return poi.name;
+  let best = '', bd = 1e9;
+  for (const [zx, zz, r, name] of ZONES) {
+    const d = dist2d(x, z, zx, zz);
+    if (d < r && d < bd) { bd = d; best = name; }
+  }
+  return best || roadNameAt(x, z) || 'Término de Calanda';
+}
+function bigmapToWorld(clientX, clientY) {
+  const c = $('bigmap'), r = c.getBoundingClientRect();
+  const px = (clientX - r.left) / (r.width || c.width) * c.width;
+  const py = (clientY - r.top) / (r.height || c.height) * c.height;
+  return {
+    x: WORLD.minX + px / c.width * (WORLD.maxX - WORLD.minX),
+    z: WORLD.minZ + py / c.height * (WORLD.maxZ - WORLD.minZ),
+    px, py,
+  };
+}
+// ¿Qué etiqueta/punto del mapa hay bajo el dedo o el ratón? Zona de toque
+// generosa (pensada para móvil): la etiqueta entera con margen, o el punto
+// verde de destino rápido con un radio amplio.
+function bigmapLabelAt(clientX, clientY) {
+  const c = $('bigmap');
+  const { px, py } = bigmapToWorld(clientX, clientY);
+  const sx = x => (x - WORLD.minX) / (WORLD.maxX - WORLD.minX) * c.width;
+  const sz = z => (z - WORLD.minZ) / (WORLD.maxZ - WORLD.minZ) * c.height;
+  let best = null, bestScore = 1e9;
+  for (const l of MAP_LABELS) {
+    const lx = sx(l.x), ly = sz(l.z);
+    const halfW = Math.max(58, (l._w || l.text.length * 9) / 2 + 22), halfH = 24;
+    const dx = Math.abs(px - lx), dy = Math.abs(py - ly);
+    if (dx <= halfW && dy <= halfH) {
+      const score = dx / halfW + dy / halfH;
+      if (score < bestScore) { bestScore = score; best = l; }
+    }
+    // El punto de llegada también es tocable, con radio generoso
+    const dd = Math.hypot(px - sx(l.ax), py - sz(l.az));
+    if (dd < 30 && dd / 30 < bestScore) { bestScore = dd / 30; best = l; }
+  }
+  return best;
+}
+function updateBigmapDestUI() {
+  const label = $('bigmap-dest'), btn = $('btn-teleport');
+  if (!label || !btn) return;
+  if (teleportSel.dest) {
+    label.textContent = `⚡ Destino: ${teleportSel.dest.name}` +
+      (state.inCar ? ' · con el coche' : '') +
+      (state.wanted > 0 ? ' · las estrellas te siguen' : '');
+    btn.disabled = false;
+  } else if (teleportSel.hoverLabel) {
+    label.textContent = `⚡ Toca la etiqueta para teletransportarte a ${teleportSel.hoverLabel.name}`;
+    btn.disabled = true;
+  } else if (teleportSel.hover) {
+    label.textContent = `📍 ${teleportSel.hover.name} — toca para marcar destino`;
+    btn.disabled = true;
+  } else {
+    label.textContent = '📍 Toca una etiqueta para ir allí, o marca cualquier punto';
+    btn.disabled = true;
+  }
+  document.querySelectorAll('#bigmap-destinations button').forEach(b =>
+    b.classList.toggle('selected', !!teleportSel.dest && b.dataset.dest === teleportSel.dest.name));
+}
+function setBigmapDestination(x, z, name, quick = false) {
+  teleportSel.dest = { x, z, name: name || teleportPlaceName(x, z), quick };
+  updateBigmapDestUI();
+  if (state.bigmap) drawBigmap();
+  return teleportSel.dest;
+}
+function confirmTeleport() {
+  if (!teleportSel.dest) { toast('🗺 Marca primero un destino en el mapa.'); return false; }
+  return teleportTo(teleportSel.dest.x, teleportSel.dest.z, teleportSel.dest.name);
+}
+function teleportTo(x, z, name) {
+  const blocked = teleportBlockedReason();
+  if (blocked) { toast('🗺 ' + blocked); return false; }
+  const car = state.inCar;
+  const safe = findSafeTeleport(x, z, !!car);
+  if (!safe) { toast('⚡ Destino no válido: no hay suelo firme cerca de ese punto.'); return false; }
+  const place = name || teleportPlaceName(safe.x, safe.z);
+  const fromX = car ? car.x : playerState.x, fromZ = car ? car.z : playerState.z;
+  spawnParticles(fromX, groundHeight(fromX, fromZ) + 1.6, fromZ, 0x9fd4ee, 22, 3.2, 0.9, 1.5);
+  initAudio(); sfx.teleport();
+  const fade = $('fade');
+  if (fade) { fade.style.opacity = 0.55; setTimeout(() => { fade.style.opacity = 0; }, 130); }
+  if (car) {
+    let heading = safe.heading ?? car.heading;
+    // Orientación sensata: sin dar la vuelta al coche de golpe
+    if (Math.cos(heading - car.heading) < 0) heading += Math.PI;
+    car.x = safe.x; car.z = safe.z; car.heading = heading;
+    car.speed = 0; car.vx = 0; car.vz = 0; car.steer = 0;
+    syncCarMesh(car, 0.016);
+    playerState.x = car.x; playerState.z = car.z;
+    playerState.y = groundHeight(car.x, car.z); playerState.heading = heading;
+  } else {
+    playerState.x = safe.x; playerState.z = safe.z;
+    playerState.y = groundHeight(safe.x, safe.z);
+    playerState.vy = 0; playerState.speed = 0; playerState.grounded = true;
+    player.group.position.set(playerState.x, playerState.y, playerState.z);
+    player.group.rotation.set(0, playerState.heading, 0);
+  }
+  state.bust = 0; // las estrellas y el calor se quedan: la policía vendrá
+  spawnParticles(safe.x, groundHeight(safe.x, safe.z) + 1.6, safe.z, 0xffd166, 30, 3.8, 1.1, 1.2);
+  spawnParticles(safe.x, groundHeight(safe.x, safe.z) + 0.6, safe.z, 0x9fd4ee, 18, 2.6, 0.9, 2);
+  // Cámara recolocada detrás del jugador, sin viajar por todo el término
+  const heading = car ? car.heading : playerState.heading;
+  camYaw = heading + Math.PI;
+  const focusY = groundHeight(safe.x, safe.z) + (car ? 1.7 : 1.85);
+  const dist = [11, 6.5, 19][state.camMode] * (car ? 1.45 : 1);
+  camera.position.set(
+    safe.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+    Math.max(focusY + Math.sin(camPitch) * dist + 0.6, groundHeight(safe.x, safe.z) + 1.4),
+    safe.z + Math.cos(camYaw) * Math.cos(camPitch) * dist);
+  camTarget.set(safe.x, focusY, safe.z);
+  camera.lookAt(camTarget);
+  if (state.bigmap) toggleBigmap();
+  updateZoneAndPoi(); updateHUD();
+  toast(`⚡ Teletransporte a ${place}` +
+    (safe.adjusted ? ' (punto seguro más cercano)' : '') +
+    (state.wanted > 0 ? ' · la Guardia Civil sigue buscándote' : ''), 3.6);
+  return true;
+}
+{
+  const mapCanvas = $('bigmap');
+  if (mapCanvas && mapCanvas.addEventListener) {
+    mapCanvas.addEventListener('pointermove', e => {
+      if (!state.bigmap || e.pointerType === 'touch') return;
+      const w = bigmapToWorld(e.clientX, e.clientY);
+      teleportSel.hover = { x: w.x, z: w.z, name: teleportPlaceName(w.x, w.z) };
+      teleportSel.hoverLabel = bigmapLabelAt(e.clientX, e.clientY);
+      mapCanvas.style.cursor = teleportSel.hoverLabel ? 'pointer' : 'crosshair';
+      updateBigmapDestUI(); drawBigmap();
+    });
+    mapCanvas.addEventListener('pointerleave', () => {
+      teleportSel.hover = null; teleportSel.hoverLabel = null; updateBigmapDestUI();
+      if (state.bigmap) drawBigmap();
+    });
+    mapCanvas.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      // Tocar una etiqueta o punto de lugar: teletransporte directo a ese
+      // sitio (a su punto de llegada seguro). Tocar el resto del mapa
+      // marca destino libre para confirmar con ⚡.
+      const labelHit = bigmapLabelAt(e.clientX, e.clientY);
+      if (labelHit) {
+        setBigmapDestination(labelHit.ax, labelHit.az, labelHit.name, true);
+        confirmTeleport();
+        return;
+      }
+      const w = bigmapToWorld(e.clientX, e.clientY);
+      setBigmapDestination(w.x, w.z);
+    });
+    mapCanvas.addEventListener('dblclick', e => {
+      e.preventDefault(); e.stopPropagation();
+      const w = bigmapToWorld(e.clientX, e.clientY);
+      setBigmapDestination(w.x, w.z);
+      confirmTeleport();
+    });
+  }
+  const btnGo = $('btn-teleport'), btnClose = $('btn-bigmap-close');
+  if (btnGo) btnGo.onclick = e => { e.stopPropagation(); confirmTeleport(); };
+  if (btnClose) btnClose.onclick = e => { e.stopPropagation(); toggleBigmap(); };
+  const destBox = $('bigmap-destinations');
+  if (destBox && document.createElement) {
+    for (const d of TELEPORT_DESTINATIONS) {
+      const b = document.createElement('button');
+      b.textContent = `${d.icon} ${d.name}`;
+      b.dataset.dest = d.name;
+      b.title = `Teletransportarse a ${d.name}`;
+      b.onclick = e => { e.stopPropagation(); setBigmapDestination(d.x, d.z, d.name, true); confirmTeleport(); };
+      destBox.appendChild(b);
+    }
+  }
+}
 function drawBigmap() {
   const c = $('bigmap'), g = c.getContext('2d');
   const sx = x => (x - WORLD.minX) / (WORLD.maxX - WORLD.minX) * c.width;
@@ -2996,15 +3309,47 @@ function drawBigmap() {
   g.strokeRect(sx(CALANDINA.minX), sz(CALANDINA.minZ), sx(CALANDINA.maxX) - sx(CALANDINA.minX), sz(CALANDINA.maxZ) - sz(CALANDINA.minZ));
   g.font = 'bold 15px Arial'; g.textAlign = 'center';
   const label = (x, z, txt, color = '#2c2416') => { g.fillStyle = 'rgba(255,252,240,.78)'; const w = g.measureText(txt).width; g.fillRect(sx(x) - w / 2 - 4, sz(z) - 12, w + 8, 19); g.fillStyle = color; g.fillText(txt, sx(x), sz(z) + 3); };
-  label(0, 4, 'PLAZA DE ESPAÑA'); label(-84, -34, 'Centro Buñuel'); label(158, -92, 'Templo del Pilar');
-  label(-152, 30, 'Plaza de la Hoya'); label(-116, 50, 'Arco de San Roque'); label(196, 40, 'Plaza de toros');
-  label(-222, -128, 'Monte Calvario'); label(212, 238, 'Los Arcos'); label(288, 62, 'Puente Nuevo');
-  label(28, 452, 'EMBALSE'); label(-392, -288, 'DESIERTO'); label(400, 90, 'HUERTA · melocotón');
-  label(-150, 168, 'ALMAZARA · aceite'); label(-330, 250, 'OLIVARES');
-  label(CALANDINA.cx, CALANDINA.cz, '🍑 LA CALANDINA', '#14532d');
-  label(-380, 130, 'N-211'); label(430, 140, 'N-420'); label(-140, -330, 'A-1407 Andorra'); label(420, 380, 'A-226 Mas de las Matas');
+  // Etiquetas tocables: se resaltan al pasar el ratón/dedo por encima y al
+  // tocarlas teletransportan directamente a ese lugar.
+  for (const l of MAP_LABELS) {
+    const w = g.measureText(l.text).width; l._w = w;
+    const lx = sx(l.x), ly = sz(l.z), hot = teleportSel.hoverLabel === l;
+    g.fillStyle = hot ? '#ffd166' : 'rgba(255,252,240,.85)';
+    g.strokeStyle = hot ? '#7a5210' : 'rgba(90,70,40,.55)';
+    g.lineWidth = hot ? 3 : 1.4;
+    const bw = w + (hot ? 22 : 14), bh = hot ? 30 : 24;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(lx - bw / 2, ly - bh / 2, bw, bh, 9);
+    else g.rect(lx - bw / 2, ly - bh / 2, bw, bh);
+    g.fill(); g.stroke();
+    g.fillStyle = l.color || '#2c2416';
+    g.fillText((hot ? '⚡ ' : '') + l.text, lx, ly + 5);
+    // Punto de llegada junto al sitio
+    g.fillStyle = hot ? '#ffd166' : '#14532d'; g.strokeStyle = '#fff'; g.lineWidth = 1.8;
+    g.beginPath(); g.arc(sx(l.ax), sz(l.az), hot ? 7 : 5, 0, Math.PI * 2); g.fill(); g.stroke();
+  }
   const step = currentStep();
   if (step) { g.fillStyle = '#ffd166'; g.strokeStyle = '#7a5210'; g.lineWidth = 2.5; g.beginPath(); g.arc(sx(step.x), sz(step.z), 13, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = '#7a5210'; g.font = 'bold 16px Arial'; g.fillText('!', sx(step.x), sz(step.z) + 5); }
+  if (teleportSel.hover && !teleportSel.dest && !teleportSel.hoverLabel) {
+    const hx = sx(teleportSel.hover.x), hy = sz(teleportSel.hover.z);
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(hx - 11, hy); g.lineTo(hx + 11, hy);
+    g.moveTo(hx, hy - 11); g.lineTo(hx, hy + 11);
+    g.stroke();
+    g.beginPath(); g.arc(hx, hy, 7, 0, Math.PI * 2); g.stroke();
+  }
+  if (teleportSel.dest) {
+    const dx = sx(teleportSel.dest.x), dy = sz(teleportSel.dest.z);
+    const pulse = 13 + Math.sin(performance.now() * 0.008) * 2.5;
+    g.strokeStyle = '#ffd166'; g.lineWidth = 3;
+    g.beginPath(); g.arc(dx, dy, pulse, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#ffd166'; g.strokeStyle = '#7a5210'; g.lineWidth = 2;
+    g.beginPath(); g.arc(dx, dy, 10, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.font = 'bold 13px Arial'; g.textAlign = 'center'; g.fillText('⚡', dx, dy + 4.5);
+    g.font = 'bold 14px Arial';
+    label(teleportSel.dest.x, teleportSel.dest.z - 34, '⚡ ' + teleportSel.dest.name, '#7a5210');
+  }
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
   g.fillStyle = '#fff'; g.strokeStyle = '#222'; g.lineWidth = 2.5;
   g.beginPath(); g.arc(sx(px), sz(pz), 8, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -3096,4 +3441,7 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   CALANDINA, forklifts, beltPeaches, updateCalandina, startCalandinaJob, calibratePress,
   contextAction, interact, collectMissionPickup, currentStep, startMission, completeStep, updateMissions,
   minimapDelta, drawMinimap, drawBigmap, setCamYaw: v => { camYaw = v; }, get camYaw() { return camYaw; },
+  TELEPORT_DESTINATIONS, MAP_LABELS, bigmapLabelAt, teleportSel, teleportTo, confirmTeleport, setBigmapDestination,
+  findSafeTeleport, isSafeTeleportPoint, teleportInWater, teleportPlaceName,
+  bigmapToWorld, toggleBigmap, teleportBlockedReason, inWater, policeCars,
   get calandinaTruck() { return calandinaTruck; } };

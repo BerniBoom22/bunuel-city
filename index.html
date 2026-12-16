@@ -83,7 +83,7 @@
         <div><kbd>F</kbd> / clic</div><div>Puñetazo (a vecinos, guardias y mobiliario)</div>
         <div><kbd>G</kbd></div><div>Sirena (en una patrulla robada)</div>
         <div><kbd>H</kbd> · <kbd>C</kbd></div><div>Claxon · cámara</div>
-        <div><kbd>Tab</kbd></div><div>Mapa completo (el minimapa gira con la cámara, como en los GTA)</div>
+        <div><kbd>Tab</kbd> / 🗺</div><div>Mapa completo y <strong>teletransporte</strong>: toca una etiqueta o punto de lugar para ir directamente allí, o marca cualquier punto y confirma con ⚡. El minimapa gira con la cámara, como en los GTA</div>
         <div><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>M</kbd></div><div>Pausa · música y sonido on/off</div>
       </div>
       <p class="small">En móvil: joystick virtual, un botón grande ✋ de Acción contextual
@@ -105,6 +105,9 @@
       la espalda) y atraco a la tienda (solo por su lateral). El aviso en pantalla
       dice siempre qué hará. Separados: <kbd>F</kbd>/clic puñetazo · <kbd>G</kbd> sirena
       de patrulla robada · claxon y salto/derrape.
+      Con <kbd>Tab</kbd> o 🗺 abres el mapa y puedes <strong>teletransportarte</strong>:
+      toca una etiqueta de lugar para teletransportarte directamente allí, o marca cualquier punto y pulsa ⚡.
+      En coche viajas con el coche; las estrellas no se borran.
       Con testigos suben las estrellas; aléjate de la policía para que bajen.
       Si te detienen: multa y botín confiscado.</p>
       <button id="btn-resume">Seguir jugando</button>
@@ -113,8 +116,14 @@
     </div>
   </div>
   <div id="bigmap-screen" class="hidden">
+    <div class="bigmap-hint">🗺 Buñuel City · toca una etiqueta para ir a ese lugar ⚡ · o marca cualquier punto y confirma · <kbd>Tab</kbd> para cerrar</div>
     <canvas id="bigmap" width="920" height="680"></canvas>
-    <div class="bigmap-hint">Buñuel City · Calanda y su término · pulsa <kbd>Tab</kbd> o toca para cerrar</div>
+    <div id="bigmap-bar">
+      <div id="bigmap-dest">📍 Toca una etiqueta para ir allí, o marca cualquier punto</div>
+      <button id="btn-teleport" disabled>⚡ Teletransportarse</button>
+      <button id="btn-bigmap-close" class="secondary">Cerrar</button>
+    </div>
+    <div id="bigmap-destinations" aria-label="Destinos rápidos"></div>
   </div>
   <div id="death-screen" class="hidden">
     <div id="death-title">HAS MUERTO</div>
