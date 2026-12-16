@@ -209,11 +209,14 @@ HUD, se guarda en `localStorage` y al completar los 33 hay recompensa de
 
 ### Menú de pausa y progreso ⏸
 
-Con `P`/`Esc` o el botón ⏸: **Continuar**, **Progreso y coleccionables**
-(misiones completadas/total con lista y estado, ojos por zonas, fotos,
-peces, redobles, petancas, carreras, dinero y tiempo jugado), **Controles**,
-**Sonido on/off**, **Reiniciar historia** (con confirmación en dos toques) y
-enlace a Buñuel City Classic.
+La pantalla inicial es mínima (título y botón **Jugar**); toda la información
+vive en el menú de pausa, repartida por secciones. Con `P`/`Esc` o el botón ⏸:
+**Continuar**, **Cómo jugar / Controles** (teclado y móvil), **Mundo** (pueblos,
+lugares, teletransporte por etiquetas, casa y actividades), **Misiones y
+coleccionables** (explicación y progreso: misiones completadas/total con lista
+y estado, ojos por zonas, fotos, peces, redobles, petancas, carreras, dinero y
+tiempo jugado), **Sonido y radio**, **Calidad gráfica**, **Reiniciar historia**
+(con confirmación en dos toques) y enlace a Buñuel City Classic.
 
 ## La historia: 10 misiones por los típicos de Calanda (secundarias, sin prisas)
 

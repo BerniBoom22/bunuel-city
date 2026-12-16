@@ -127,3 +127,15 @@ kbd{background:#222a44;border:1px solid #4a587f;border-bottom-width:3px;border-r
   .progress-list{font-size:13.5px}
   #hud-buttons button{width:42px;height:42px;font-size:17px}
 }
+
+/* --- Pantalla inicial mínima e info en pausa por secciones --- */
+.start-panel{max-width:520px}
+.start-panel .tagline{margin-bottom:24px}
+.start-hint{opacity:.7}
+.pause-info{text-align:left;font-size:14.5px;line-height:1.55;opacity:.95;margin:10px 4px}
+.pause-info strong{color:#ffe9a8}
+#pause-menu button{margin:8px auto}
+@media (max-width:700px){
+  .pause-info{font-size:14px}
+  #pause-menu button{padding:14px 12px}
+}

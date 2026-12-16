@@ -4035,10 +4035,12 @@ function renderProgress() {
     `<div class="row"><span>🎬 Cine del Centro Buñuel</span><span class="st">${state.cinemaSeen ? '✅ vista' : '·'}</span></div>`;
 }
 function showPauseSection(which) {
-  $('pause-menu').classList.toggle('hidden', which !== 'menu');
-  $('pause-progress').classList.toggle('hidden', which !== 'progress');
-  $('pause-controls').classList.toggle('hidden', which !== 'controls');
+  // La info que antes iba en la pantalla inicial vive aquí, por secciones.
+  for (const sec of ['menu', 'controls', 'world', 'progress', 'sound', 'quality'])
+    $('pause-' + sec).classList.toggle('hidden', which !== sec);
   if (which === 'progress') renderProgress();
+  if (which === 'sound') syncPauseSound();
+  if (which === 'quality') applyQuality();
 }
 function applyQuality() {
   const q = quality;
@@ -4094,8 +4096,14 @@ $('btn-mission').onclick = () => toggleMissionBox();
 $('btn-radio').onclick = () => cycleRadio();
 $('btn-progress').onclick = () => showPauseSection('progress');
 $('btn-controls').onclick = () => showPauseSection('controls');
+$('btn-world').onclick = () => showPauseSection('world');
+$('btn-sound').onclick = () => showPauseSection('sound');
+$('btn-quality-menu').onclick = () => showPauseSection('quality');
 $('btn-progress-back').onclick = () => showPauseSection('menu');
 $('btn-controls-back').onclick = () => showPauseSection('menu');
+$('btn-world-back').onclick = () => showPauseSection('menu');
+$('btn-sound-back').onclick = () => showPauseSection('menu');
+$('btn-quality-back').onclick = () => showPauseSection('menu');
 $('btn-pause-sound').onclick = () => toggleMute();
 $('btn-quality').onclick = () => cycleQuality();
 $('btn-map').onclick = toggleBigmap;
