@@ -399,3 +399,34 @@ Menos poligonal y con más detalle, todo procedural (sin assets externos):
   de chimeneas y de coches dañados.
 - **Calidad gráfica** Alta/Media/Baja en el menú de pausa (guardada); si el FPS
   cae, el juego baja un escalón solo para seguir fluido en el móvil.
+
+## Paquete de pulido de gameplay ✨
+
+Comodidad y fluidez en móvil y PC, sin tocar la historia:
+
+- **Cámara amable**: se recoloca sola tras ti o tras el coche si no la tocas
+  unos segundos (desactivable), no atraviesa paredes (se acerca al obstáculo),
+  en interiores va cercana y estable y el FOV al acelerar es suave.
+- **Interacción inteligente**: el botón de Acción elige el objetivo según
+  distancia y hacia dónde miras, con anillo verde e icono flotante sobre el
+  objetivo actual y el aviso diciendo qué hará. Los delitos siguen con sus
+  salvaguardas (carterismo solo por la espalda, atraco solo por el lateral).
+- **Móvil cómodo**: joystick flotante que aparece donde pones el dedo en la
+  mitad izquierda, botones táctiles de tamaño ajustable y vibración suave al
+  chocar, recoger o completar (desactivable).
+- **PC**: mando/gamepad (sticks para moverse y cámara, A/Cruz Acción,
+  X/Cuadrado puñetazo, gatillos correr/frenar, Select mapa, Start pausa) y
+  teclas de Acción, Puñetazo y Saltar reasignables en Ajustes.
+- **Guardado y continuar**: guardado automático frecuente con indicador
+  discreto «Guardado ✓»; al continuar apareces donde lo dejaste, también en
+  el vehículo si ibas en uno. Dormir en casa sigue guardando como siempre.
+- **Pin de destino 📌**: en el mapa, «Poner pin» y toca cualquier punto; el
+  minimapa te guía con flecha morada y distancia, sin teletransportarte (el
+  teletransporte sigue siendo solo por etiquetas). Al llegar, el pin se quita.
+- **Diario y ajustes** en pausa: qué te falta (ojos, fotos, lugares
+  descubiertos, actividades) con pistas suaves, y accesibilidad (tamaño de
+  texto HUD, contraste, reducir movimiento, vibración, cámara automática,
+  tamaño de botones y ahorro de batería a 30 fps), todo guardado.
+- **Sensación**: fundido breve al subir/bajar del vehículo, sonido posicional
+  básico (campana, tambor, claxon y sirena suenan según distancia y lado) y
+  tráfico/peatones que frenan con margen, esquivan y saludan.

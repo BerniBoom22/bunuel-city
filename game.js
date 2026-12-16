@@ -20,6 +20,47 @@ const srange = (a, b) => a + srand() * (b - a);
 function angLerp(a, b, t) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
 
 const SAVE_KEY = 'bunuel-city-v1';
+const SETTINGS_KEY = 'bunuel-city-settings';
+const DEFAULT_SETTINGS = { autoCam: true, vibrate: true, hudScale: 1, contrast: false,
+  reduceMotion: false, touchScale: 1, battery: false,
+  keys: { action: 'KeyE', punch: 'KeyF', jump: 'Space' } };
+const settings = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (raw && typeof raw === 'object')
+      return { ...DEFAULT_SETTINGS, ...raw, keys: { ...DEFAULT_SETTINGS.keys, ...(raw.keys || {}) } };
+  } catch (e) {}
+  return { ...DEFAULT_SETTINGS, keys: { ...DEFAULT_SETTINGS.keys } };
+})();
+function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
+function vibrate(pattern = 18) {
+  if (!settings.vibrate) return;
+  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+}
+function applySettings() {
+  if (document.documentElement) {
+    document.documentElement.style.setProperty('--hud-scale', settings.hudScale);
+    document.documentElement.style.setProperty('--touch-scale', settings.touchScale);
+  }
+  document.body.classList.toggle('hud-contrast', !!settings.contrast);
+  syncSettingsUI();
+}
+function keyLabel(code) {
+  return code === 'Space' ? 'Espacio' : code.replace(/^Key/, '').replace(/^Digit/, '');
+}
+function syncSettingsUI() {
+  const set = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+  set('btn-set-autocam', `🎥 Cámara automática: ${settings.autoCam ? 'sí' : 'no'}`);
+  set('btn-set-vibrate', `📳 Vibración: ${settings.vibrate ? 'sí' : 'no'}`);
+  set('btn-set-hud', `🔎 Texto HUD: ${settings.hudScale < 1 ? 'pequeño' : settings.hudScale > 1 ? 'grande' : 'normal'}`);
+  set('btn-set-contrast', `◐ Contraste HUD: ${settings.contrast ? 'alto' : 'normal'}`);
+  set('btn-set-motion', `🌀 Reducir movimiento: ${settings.reduceMotion ? 'sí' : 'no'}`);
+  set('btn-set-touch', `👆 Botones táctiles: ${settings.touchScale < 1 ? 'pequeños' : settings.touchScale > 1 ? 'grandes' : 'normales'}`);
+  set('btn-set-battery', `🔋 Ahorro de batería: ${settings.battery ? 'sí (30 fps)' : 'no'}`);
+  set('btn-key-action', `Acción: ${keyLabel(settings.keys.action)}`);
+  set('btn-key-punch', `Puñetazo: ${keyLabel(settings.keys.punch)}`);
+  set('btn-key-jump', `Saltar / derrape: ${keyLabel(settings.keys.jump)}`);
+}
 const MUTE_KEY = 'bunuel-city-muted';
 // El objetivo/diálogo de misión arranca SIEMPRE oculto en cada sesión:
 // no se recuerda «visible» entre sesiones (se limpia la preferencia antigua).
@@ -37,8 +78,38 @@ const state = {
   missionBoxOpen: false, lastDialog: null, dialogForce: false, // objetivo/diálogo ocultos por defecto; 📜/J los despliega
   eyes: new Set(), photos: new Set(), playTime: 0, // coleccionables y progreso
   radio: 1, fishCaught: 0, drumPlays: 0, petancaWins: 0, racesDone: 0, museumVisits: 0, cinemaSeen: false,
+  pin: null, discovered: new Set(), // pin propio de destino y lugares descubiertos (diario)
 };
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ money: state.money, mission: state.mission, step: state.step, time: state.time, mohamed: state.mohamedDone, eyes: [...state.eyes], photos: [...state.photos], playTime: Math.round(state.playTime), fishCaught: state.fishCaught, drumPlays: state.drumPlays, petancaWins: state.petancaWins, racesDone: state.racesDone, museumVisits: state.museumVisits, cinemaSeen: state.cinemaSeen })); } catch (e) {} }
+let savedIndicatorT = 0, lastSaveIndicatorAt = 0;
+function showSavedIndicator() {
+  const now = performance.now();
+  if (!state.playing || now - lastSaveIndicatorAt < 9000) return; // discreto: no parpadea
+  lastSaveIndicatorAt = now;
+  const el = $('saved-indicator');
+  if (!el) return;
+  el.classList.remove('hidden'); el.classList.add('show');
+  savedIndicatorT = 1.8;
+}
+function save() {
+  try {
+    const car = state.inCar;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      money: state.money, mission: state.mission, step: state.step, time: state.time,
+      mohamed: state.mohamedDone, eyes: [...state.eyes], photos: [...state.photos],
+      playTime: Math.round(state.playTime), fishCaught: state.fishCaught, drumPlays: state.drumPlays,
+      petancaWins: state.petancaWins, racesDone: state.racesDone, museumVisits: state.museumVisits,
+      cinemaSeen: state.cinemaSeen, health: Math.round(state.health), wanted: state.wanted, loot: state.loot,
+      pin: state.pin, discovered: [...state.discovered],
+      // Continuar donde lo dejaste: posición, rumbo y vehículo si ibas en uno
+      pos: { x: Math.round((car ? car.x : playerState.x) * 10) / 10, z: Math.round((car ? car.z : playerState.z) * 10) / 10,
+             heading: car ? car.heading : playerState.heading },
+      vehicle: car ? { boat: !!car.boat, index: car.boat ? -1 : cars.indexOf(car),
+                       x: car.x, z: car.z, heading: car.heading, health: car.health,
+                       owned: !!car.owned, stolen: !!car.stolen, police: !!car.police } : null,
+    }));
+    showSavedIndicator();
+  } catch (e) {}
+}
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
 
 const canvas = $('game');
@@ -2735,6 +2806,14 @@ const coneM = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.4, 4),
   new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xcc8f1d, emissiveIntensity: 0.7 }));
 coneM.rotation.x = Math.PI; coneM.position.y = 7; marker.add(coneM);
 scene.add(marker);
+// Resaltado sutil del objetivo actual del botón de Acción
+const actionRing = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.07, 8, 28),
+  new THREE.MeshBasicMaterial({ color: 0x7CFC9A, transparent: true, opacity: 0.85, depthWrite: false }));
+actionRing.rotation.x = Math.PI / 2; actionRing.visible = false; scene.add(actionRing);
+const actionDot = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.7, 4),
+  new THREE.MeshBasicMaterial({ color: 0x7CFC9A, transparent: true, opacity: 0.9, depthWrite: false }));
+actionDot.rotation.x = Math.PI; actionDot.visible = false; scene.add(actionDot);
+let currentAction = null;
 const pickupGroup = new THREE.Group(); scene.add(pickupGroup);
 function makePickup(kind) {
   const g = new THREE.Group();
@@ -2939,7 +3018,7 @@ function collectEye(e) {
   if (state.eyes.has(e.id)) return false;
   state.eyes.add(e.id);
   e.obj.visible = false;
-  sfx.collect();
+  sfx.collect(); vibrate([18, 40, 18]);
   spawnParticles(e.x, e.baseY, e.z, 0xffd166, 18, 3.2, 1.1);
   spawnParticles(e.x, e.baseY, e.z, 0x7fc8e8, 10, 2.4, 0.9);
   if (state.eyes.size >= EYES.length) {
@@ -3809,7 +3888,7 @@ function setMuted(m) {
     if (sirenGain) sirenGain.gain.value = 0;
   } else if (AC) { AC.resume(); startMusic(); }
 }
-function tone(freq, dur = 0.18, type = 'sine', vol = 0.12, slideTo = null, delay = 0) {
+function tone(freq, dur = 0.18, type = 'sine', vol = 0.12, slideTo = null, delay = 0, pan = 0) {
   if (!AC || state.muted) return;
   const t0 = AC.currentTime + delay;
   const o = AC.createOscillator(), g = AC.createGain();
@@ -3819,9 +3898,13 @@ function tone(freq, dur = 0.18, type = 'sine', vol = 0.12, slideTo = null, delay
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(Math.min(vol, 0.18), t0 + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g).connect(sfxGain || AC.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+  if (pan && AC.createStereoPanner) {
+    const p = AC.createStereoPanner(); p.pan.value = clamp(pan, -0.85, 0.85);
+    o.connect(g).connect(p).connect(sfxGain || AC.destination);
+  } else o.connect(g).connect(sfxGain || AC.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
 }
-function noiseBurst(dur = 0.25, vol = 0.18, freq = 900) {
+function noiseBurst(dur = 0.25, vol = 0.18, freq = 900, pan = 0) {
   if (!AC || state.muted) return;
   const len = Math.max(1, Math.floor(AC.sampleRate * dur));
   const buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
@@ -3832,16 +3915,29 @@ function noiseBurst(dur = 0.25, vol = 0.18, freq = 900) {
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(Math.min(vol, 0.22), t0 + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  src.connect(f).connect(g).connect(sfxGain || AC.destination); src.start();
+  if (pan && AC.createStereoPanner) {
+    const p = AC.createStereoPanner(); p.pan.value = clamp(pan, -0.85, 0.85);
+    src.connect(f).connect(g).connect(p).connect(sfxGain || AC.destination);
+  } else src.connect(f).connect(g).connect(sfxGain || AC.destination);
+  src.start();
+}
+// Volumen y paneo según distancia y dirección respecto a la cámara
+function spatialAt(x, z, maxDist = 160) {
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 0.01;
+  const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+  return { vol: clamp(1 - d / maxDist, 0.04, 1), pan: clamp((dx * rightX + dz * rightZ) / d, -1, 1) * clamp(d / 26, 0, 1) };
 }
 const sfx = {
   pickup: () => { tone(880, 0.12, 'sine', 0.10); tone(1320, 0.16, 'sine', 0.09, null, 0.08); },
   money: () => { tone(1180, 0.1, 'triangle', 0.11); tone(1560, 0.18, 'triangle', 0.11, null, 0.09); },
   mission: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.32, 'triangle', 0.12, null, i * 0.13)),
-  horn: () => { tone(392, 0.42, 'square', 0.045); tone(494, 0.42, 'square', 0.04); },
+  horn: (x, z) => { const sp = x === undefined ? { vol: 1, pan: 0 } : spatialAt(x, z, 90);
+    tone(392, 0.42, 'square', 0.045 * sp.vol, null, 0, sp.pan); tone(494, 0.42, 'square', 0.04 * sp.vol, null, 0, sp.pan); },
   crash: v => noiseBurst(0.3, clamp(v, 0.04, 0.22), 700),
   // Solo en la misión de la Rompida, nunca de ambiente en bucle
-  drum: () => { tone(96, 0.3, 'sine', 0.2, 56); noiseBurst(0.07, 0.06, 2400); },
+  drum: (x = DRUM_SPOT.x, z = DRUM_SPOT.z) => { const sp = spatialAt(x, z, 190);
+    tone(96, 0.3, 'sine', 0.2 * sp.vol, 56, 0, sp.pan); noiseBurst(0.07, 0.06 * sp.vol, 2400, sp.pan); },
   jump: () => tone(320, 0.16, 'sine', 0.05, 560),
   door: () => { noiseBurst(0.1, 0.09, 500); tone(140, 0.14, 'sine', 0.09, 80); },
   step: () => noiseBurst(0.05, 0.015, 800),
@@ -3853,7 +3949,8 @@ const sfx = {
   collect: () => { tone(1047, 0.14, 'triangle', 0.11); tone(1568, 0.22, 'triangle', 0.1, null, 0.09); tone(2093, 0.3, 'sine', 0.07, null, 0.18); },
   camera: () => { noiseBurst(0.06, 0.1, 3600); setTimeout(() => noiseBurst(0.05, 0.08, 2800), 90); },
   splash: () => noiseBurst(0.35, 0.07, 900),
-  bell: (vol = 0.1) => { tone(392, 1.8, 'sine', vol); tone(587, 1.3, 'sine', vol * 0.55); tone(784, 0.9, 'sine', vol * 0.3); },
+  bell: (vol = 0.1) => { const sp = spatialAt(34, -26, 320); const v = vol * (0.35 + sp.vol * 0.85);
+    tone(392, 1.8, 'sine', v, null, 0, sp.pan); tone(587, 1.3, 'sine', v * 0.55, null, 0, sp.pan); tone(784, 0.9, 'sine', v * 0.3, null, 0, sp.pan); },
   bird: () => { const f = rand(2400, 3400); tone(f, 0.11, 'sine', 0.022, f * 1.35); tone(f * 1.2, 0.09, 'sine', 0.018, f * 0.9, 0.13); },
   cricket: () => { for (let i = 0; i < 3; i++) tone(4300, 0.05, 'sine', 0.012, null, i * 0.09); },
   water: () => noiseBurst(0.8, 0.025, 650),
@@ -4096,10 +4193,22 @@ function currentStep() {
 // --- Entrada ----------------------------------------------------------------
 const keys = {};
 let camYaw = 0, camPitch = 0.34, camDist = 11;
+let camIdleT = 99; // tiempo sin tocar la cámara (para recolocarla sola)
+let rebindingKey = null; // 'action' | 'punch' | 'jump' mientras se espera tecla
 addEventListener('keydown', e => {
   if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys[e.code] = true;
+  if (rebindingKey) { // capturando la tecla nueva desde Ajustes
+    e.preventDefault();
+    if (e.code !== 'Escape') {
+      settings.keys[rebindingKey] = e.code;
+      saveSettings(); syncSettingsUI();
+      toast(`⌨️ Tecla guardada: ${keyLabel(e.code)}`, 2.2);
+    }
+    rebindingKey = null;
+    return;
+  }
   if (!state.playing) return;
   if (introActive()) { // escena de Mohamed: solo menú de opciones y silencio
     if (e.code === 'KeyM') toggleMute();
@@ -4125,8 +4234,8 @@ addEventListener('keydown', e => {
     return;
   }
   if (state.paused) { if (e.code === 'KeyP' || e.code === 'Escape') togglePause(false); else if (e.code === 'KeyM') toggleMute(); return; }
-  if (e.code === 'KeyE') interact();
-  if (e.code === 'KeyF') punch();
+  if (e.code === settings.keys.action) interact();
+  if (e.code === settings.keys.punch) punch();
   if (e.code === 'KeyR') crimeInteract();
   if (e.code === 'KeyG') toggleSiren();
   if (e.code === 'KeyH') honk();
@@ -4142,6 +4251,7 @@ let dragging = false, lastPX = 0, lastPY = 0, downT = 0, downX = 0, downY = 0;
 canvas.addEventListener('pointerdown', e => { dragging = true; lastPX = downX = e.clientX; lastPY = downY = e.clientY; downT = performance.now(); canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => {
   if (!dragging) return;
+  camIdleT = 0;
   camYaw -= (e.clientX - lastPX) * 0.0052;
   camPitch = clamp(camPitch + (e.clientY - lastPY) * 0.004, -0.12, 1.15);
   lastPX = e.clientX; lastPY = e.clientY;
@@ -4152,27 +4262,40 @@ canvas.addEventListener('pointerup', e => {
   if (state.playing && !state.paused && performance.now() - downT < 260 &&
       Math.hypot(e.clientX - downX, e.clientY - downY) < 7) punch();
 });
-addEventListener('wheel', e => { if (state.playing) camDist = clamp(camDist + Math.sign(e.deltaY) * 1.6, 5, 26); }, { passive: true });
+addEventListener('wheel', e => { camIdleT = 0; if (state.playing) camDist = clamp(camDist + Math.sign(e.deltaY) * 1.6, 5, 26); }, { passive: true });
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 const touchVec = { x: 0, y: 0 };
 const touchBtn = {};
+const padVec = { x: 0, y: 0 }; // stick izquierdo del mando
+const padBtn = {}; // botones del mando en formato touchBtn
 {
-  const joy = $('joystick'), knob = $('joystick-knob');
-  let joyId = null;
+  const joy = $('joystick'), knob = $('joystick-knob'), zone = $('joystick-zone');
+  let joyId = null, joyCx = 0, joyCy = 0;
   const setKnob = (dx, dy) => { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; };
-  joy.addEventListener('pointerdown', e => { joyId = e.pointerId; joy.setPointerCapture(joyId); });
-  joy.addEventListener('pointermove', e => {
-    if (e.pointerId !== joyId) return;
-    const r = joy.getBoundingClientRect();
-    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-    const d = Math.hypot(dx, dy); if (d > 44) { dx *= 44 / d; dy *= 44 / d; }
-    touchVec.x = dx / 44; touchVec.y = dy / 44; setKnob(dx, dy);
-  });
+  const moveJoy = e => {
+    let dx = e.clientX - joyCx, dy = e.clientY - joyCy;
+    const d = Math.hypot(dx, dy); if (d > 48) { dx *= 48 / d; dy *= 48 / d; }
+    touchVec.x = dx / 48; touchVec.y = dy / 48; setKnob(dx, dy);
+  };
+  const startJoy = e => {
+    // Joystick flotante: aparece donde pones el dedo (mitad izquierda)
+    joyId = e.pointerId; joyCx = e.clientX; joyCy = e.clientY;
+    joy.style.left = (e.clientX - 64) + 'px';
+    joy.style.top = (e.clientY - 64) + 'px';
+    joy.style.bottom = 'auto';
+    try { (zone || joy).setPointerCapture(joyId); } catch (err) {}
+    moveJoy(e);
+  };
   const endJoy = e => { if (e.pointerId === joyId) { joyId = null; touchVec.x = touchVec.y = 0; setKnob(0, 0); } };
-  joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
+  if (zone) {
+    zone.addEventListener('pointerdown', e => { e.preventDefault(); startJoy(e); });
+    zone.addEventListener('pointermove', e => { if (e.pointerId === joyId) moveJoy(e); });
+    zone.addEventListener('pointerup', endJoy); zone.addEventListener('pointercancel', endJoy);
+  }
+  joy.addEventListener('pointerdown', e => { e.preventDefault(); startJoy(e); });
   document.querySelectorAll('#touch-buttons button').forEach(btn => {
     const name = btn.dataset.btn;
     btn.addEventListener('pointerdown', e => {
@@ -4186,19 +4309,57 @@ const touchBtn = {};
   });
   if ('ontouchstart' in window) $('touch').classList.remove('hidden');
 }
+// --- Mando / gamepad --------------------------------------------------------
+// Stick izquierdo: moverse/conducir · derecho: cámara · A/Cruz: Acción ·
+// X/Cuadrado: puñetazo · B/Círculo: saltar/derrape · gatillo: correr/acelerar
+// Select: mapa · Start: pausa. Con detección de flanco para acciones únicas.
+const padPrev = {};
+function pollGamepad(dt) {
+  let gp = null;
+  try {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const g of pads) if (g && g.connected) { gp = g; break; }
+  } catch (e) {}
+  if (!gp) { padVec.x = padVec.y = 0; return; }
+  const dead = v => Math.abs(v) < 0.16 ? 0 : v;
+  padVec.x = dead(gp.axes[0] || 0); padVec.y = dead(gp.axes[1] || 0);
+  const camX = dead(gp.axes[2] || 0), camY = dead(gp.axes[3] || 0);
+  if (camX || camY) {
+    camIdleT = 0;
+    camYaw -= camX * dt * 2.6;
+    camPitch = clamp(camPitch + camY * dt * 1.9, -0.12, 1.15);
+  }
+  const btn = i => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const edge = (name, i) => { const now = btn(i); const was = !!padPrev[name]; padPrev[name] = now; return now && !was; };
+  padBtn.run = btn(7) || btn(5); // gatillo derecho / R1
+  padBtn.brake = btn(6) || btn(1); // gatillo izquierdo / B
+  padBtn.jump = btn(1);
+  if (!state.playing) return;
+  if (edge('action', 0)) {
+    if (introActive() && intro.phase === 'choice') chooseIntro(intro.sel === 0);
+    else if (manolitoChoiceOpen) chooseManolito(manolitoSel === 0);
+    else interact();
+  }
+  if (edge('punch', 2)) punch();
+  if (edge('horn', 3)) honk();
+  if (edge('map', 8)) toggleBigmap();
+  if (edge('pause', 9)) { if (state.bigmap) toggleBigmap(); else togglePause(); }
+  if (edge('cam', 4)) { state.camMode = (state.camMode + 1) % 3; toast(['Cámara normal', 'Cámara cercana', 'Cámara lejana'][state.camMode]); }
+  if (edge('mission', 12)) toggleMissionBox();
+}
 function inputVector() {
   let x = 0, y = 0;
   if (keys.KeyW || keys.ArrowUp) y -= 1;
   if (keys.KeyS || keys.ArrowDown) y += 1;
   if (keys.KeyA || keys.ArrowLeft) x -= 1;
   if (keys.KeyD || keys.ArrowRight) x += 1;
-  x += touchVec.x; y += touchVec.y;
+  x += touchVec.x + padVec.x; y += touchVec.y + padVec.y;
   const d = Math.hypot(x, y);
   if (d > 1) { x /= d; y /= d; }
   return { x, y, mag: Math.min(1, d) };
 }
-const running = () => keys.ShiftLeft || keys.ShiftRight || touchBtn.run;
-const braking = () => keys.Space || touchBtn.brake;
+const running = () => keys.ShiftLeft || keys.ShiftRight || touchBtn.run || padBtn.run;
+const braking = () => keys[settings.keys.jump] || touchBtn.brake || padBtn.brake;
 
 // --- HUD --------------------------------------------------------------------
 let toastT = 0;
@@ -4301,17 +4462,39 @@ function renderProgress() {
     `<div class="row"><span>⛏️ Visitas al Museo Minero de Andorra</span><span class="st">${state.museumVisits}</span></div>` +
     `<div class="row"><span>🎬 Cine del Centro Buñuel</span><span class="st">${state.cinemaSeen ? '✅ vista' : '·'}</span></div>`;
 }
+function renderDiary() {
+  const el = $('diary-content'); if (!el) return;
+  const eyesLeft = EYES.length - state.eyes.size;
+  const photosLeft = PHOTO_SPOTS.length - state.photos.size;
+  const placesTotal = POIS.length;
+  const placesSeen = POIS.filter(p => state.discovered.has(p.name)).length;
+  const row = (icon, txt, st, done = false) =>
+    `<div class="row ${done ? 'done' : ''}"><span>${icon} ${txt}</span><span class="st">${st}</span></div>`;
+  el.innerHTML =
+    row('👁', eyesLeft ? `Quedan ${eyesLeft} ojos de Buñuel — busca en miradores, tejados bajos, kebabs y la TORBA` : 'Todos los ojos de Buñuel encontrados', `${state.eyes.size}/${EYES.length}`, !eyesLeft) +
+    row('📸', photosLeft ? `Quedan ${photosLeft} miradores por fotografiar — sigue los carteles 📸` : 'Todos los miradores fotografiados', `${state.photos.size}/${PHOTO_SPOTS.length}`, !photosLeft) +
+    row('📍', placesSeen < placesTotal ? `Lugares descubiertos paseando — acércate a los carteles del pueblo` : 'Todos los lugares descubiertos', `${placesSeen}/${placesTotal}`, placesSeen >= placesTotal) +
+    row('🎬', state.cinemaSeen ? 'Escena surrealista vista en el Centro Buñuel' : 'Entra en el Centro Buñuel y siéntate a ver la escena', state.cinemaSeen ? '✅' : '·', state.cinemaSeen) +
+    row('⛏️', state.museumVisits ? 'Museo Minero de Andorra visitado' : 'Haz la visita guiada del Museo Minero de Andorra', state.museumVisits ? '✅' : '·', !!state.museumVisits) +
+    row('🎣', `Peces pescados en el embalse${state.fishCaught ? '' : ' — prueba en la orilla o desde la barca'}`, state.fishCaught, state.fishCaught > 0) +
+    row('🥁', `Redobles en la Plaza de España${state.drumPlays ? '' : ' — toca el tambor junto a la iglesia'}`, state.drumPlays, state.drumPlays > 0) +
+    row('🎯', `Petancas ganadas en la Plaza de la Hoya`, state.petancaWins, state.petancaWins > 0) +
+    row('🏁', `Carreras tranquilas completadas`, state.racesDone, state.racesDone > 0) +
+    row('📌', state.pin ? `Pin puesto: ${state.pin.name} — sigue la flecha morada del minimapa` : 'Pon un pin en el mapa (📌) y el minimapa te guía', state.pin ? 'activo' : '·', !!state.pin);
+}
 function showPauseSection(which) {
   // La info que antes iba en la pantalla inicial vive aquí, por secciones.
-  for (const sec of ['menu', 'controls', 'world', 'progress', 'sound', 'quality'])
+  for (const sec of ['menu', 'controls', 'world', 'progress', 'sound', 'quality', 'diary', 'settings'])
     $('pause-' + sec).classList.toggle('hidden', which !== sec);
   if (which === 'progress') renderProgress();
+  if (which === 'diary') renderDiary();
+  if (which === 'settings') syncSettingsUI();
   if (which === 'sound') syncPauseSound();
   if (which === 'quality') applyQuality();
 }
 function applyQuality() {
   const q = quality;
-  particleBudget = q === 'alta' ? 1 : q === 'media' ? 0.65 : 0.35;
+  particleBudget = (q === 'alta' ? 1 : q === 'media' ? 0.65 : 0.35) * (settings.battery ? 0.45 : 1);
   renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'alta' ? (innerWidth < 700 ? 1.7 : 2) : q === 'media' ? 1.35 : 1));
   const shadowSize = q === 'alta' ? 2048 : q === 'media' ? 1536 : 1024;
   if (sun.shadow.mapSize.x !== shadowSize) {
@@ -4371,6 +4554,27 @@ $('btn-controls-back').onclick = () => showPauseSection('menu');
 $('btn-world-back').onclick = () => showPauseSection('menu');
 $('btn-sound-back').onclick = () => showPauseSection('menu');
 $('btn-quality-back').onclick = () => showPauseSection('menu');
+$('btn-diary').onclick = () => showPauseSection('diary');
+$('btn-settings').onclick = () => showPauseSection('settings');
+$('btn-diary-back').onclick = () => showPauseSection('menu');
+$('btn-settings-back').onclick = () => showPauseSection('menu');
+{
+  const flip = (key, msg) => () => { settings[key] = !settings[key]; saveSettings(); applySettings(); toast(msg(settings[key]), 2); };
+  $('btn-set-autocam').onclick = flip('autoCam', v => '🎥 Cámara automática: ' + (v ? 'sí' : 'no'));
+  $('btn-set-vibrate').onclick = flip('vibrate', v => '📳 Vibración: ' + (v ? 'sí' : 'no'));
+  $('btn-set-contrast').onclick = flip('contrast', v => '◐ Contraste HUD: ' + (v ? 'alto' : 'normal'));
+  $('btn-set-motion').onclick = flip('reduceMotion', v => '🌀 Reducir movimiento: ' + (v ? 'sí' : 'no'));
+  $('btn-set-battery').onclick = flip('battery', v => '🔋 Ahorro de batería: ' + (v ? 'sí (30 fps, menos partículas)' : 'no'));
+  const cycle = (key, vals, msg) => () => {
+    const i = vals.indexOf(settings[key]);
+    settings[key] = vals[(i + 1) % vals.length];
+    saveSettings(); applySettings(); toast(msg(settings[key]), 2);
+  };
+  $('btn-set-hud').onclick = cycle('hudScale', [1, 1.25, 0.85], v => '🔎 Texto HUD: ' + (v > 1 ? 'grande' : v < 1 ? 'pequeño' : 'normal'));
+  $('btn-set-touch').onclick = cycle('touchScale', [1, 1.25, 0.85], v => '👆 Botones táctiles: ' + (v > 1 ? 'grandes' : v < 1 ? 'pequeños' : 'normales'));
+  for (const [id, key] of [['btn-key-action', 'action'], ['btn-key-punch', 'punch'], ['btn-key-jump', 'jump']])
+    $(id).onclick = () => { rebindingKey = key; $(id).textContent = 'Pulsa la tecla nueva… (Esc cancela)'; };
+}
 $('btn-pause-sound').onclick = () => toggleMute();
 $('btn-quality').onclick = () => cycleQuality();
 $('btn-map').onclick = toggleBigmap;
@@ -4431,7 +4635,7 @@ function completeStep() {
   if (state.step >= m.steps.length) {
     if (state.mission === 9) state.calandinaPermit = false; // turno de misión terminado
     state.money += m.reward;
-    sfx.mission();
+    sfx.mission(); vibrate([25, 50, 25, 50, 60]);
     toast(`✅ Misión completada: ${m.title} · +${m.reward} €`, 4.5);
     spawnParticles(playerState.x, 3, playerState.z, 0xffd166, 26, 5, 1.6, -4);
     spawnParticles(playerState.x, 3, playerState.z, 0xb23a48, 18, 4, 1.6, -4);
@@ -4504,12 +4708,23 @@ function updateMissions(dt) {
   }
   if (!step.pickup && !step.calibrate && dist2d(px, pz, step.x, step.z) < step.r) completeStep();
 }
+// Puntuación de objetivo: cerca y delante de la mirada gana a cerca y detrás
+function facingScore(x, z) {
+  const dx = x - playerState.x, dz = z - playerState.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.01) return 0;
+  const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw); // hacia dónde mira la cámara
+  const dot = (dx * fx + dz * fz) / d;
+  return d - dot * 2.6;
+}
 function nearestCar(maxD = 5.6) {
-  let best = null, bd = maxD;
+  let best = null, bd = 1e9;
   for (const c of cars) {
     if (policeCars.includes(c) && !c.active) continue;
     const d = dist2d(playerState.x, playerState.z, c.x, c.z);
-    if (d < bd) { bd = d; best = c; }
+    if (d >= maxD) continue;
+    const score = facingScore(c.x, c.z);
+    if (score < bd) { bd = score; best = c; }
   }
   return best;
 }
@@ -4580,21 +4795,28 @@ function contextAction() {
   const px = playerState.x, pz = playerState.z, step = currentStep();
   // 0 · Don Manolito y la TORBA mandan en La Calandina
   if (dist2d(px, pz, CALANDINA.manolito.x, CALANDINA.manolito.z) < 7.5) // prompt ya desde el spawnpoint de la puerta
-    return { label: state.calandinaPermit ? 'Hablar con Don Manolito 👓 (permiso vigente)' : 'Pedir permiso a Don Manolito 👓, encargado supremo', run: askManolito };
+    return { x: CALANDINA.manolito.x, z: CALANDINA.manolito.z, label: state.calandinaPermit ? 'Hablar con Don Manolito 👓 (permiso vigente)' : 'Pedir permiso a Don Manolito 👓, encargado supremo', run: askManolito };
   if (dist2d(px, pz, CALANDINA.torba.ix, CALANDINA.torba.iz) < 5.5)
-    return { label: state.calandinaPermit ? 'Echar una caja de melocotones a la TORBA 🍑' : 'La TORBA 🍑 (no se toca sin permiso de Don Manolito)', run: useTorba };
+    return { x: CALANDINA.torba.ix, z: CALANDINA.torba.iz, label: state.calandinaPermit ? 'Echar una caja de melocotones a la TORBA 🍑' : 'La TORBA 🍑 (no se toca sin permiso de Don Manolito)', run: useTorba };
   // 1 · Misión y trabajo
   if (step && step.calibrate && dist2d(px, pz, CALANDINA.line.x, CALANDINA.line.z) < 11)
     return state.calandinaPermit
       ? { label: `Calibrar melocotón en la zona verde (${state.collected}/${step.calibrate})`, run: calibratePress }
       : { label: 'Calibrar melocotones (antes, permiso de Don Manolito 👓)', run: () => denyCalandinaActivity('calibrar melocotones') };
-  for (let i = 0; i < activePickups.length; i++) {
-    const p = activePickups[i];
-    if (dist2d(px, pz, p.x, p.z) < 5) {
+  {
+    let bi = -1, bs = 1e9;
+    for (let i = 0; i < activePickups.length; i++) {
+      const p = activePickups[i];
+      if (dist2d(px, pz, p.x, p.z) >= 5) continue;
+      const score = facingScore(p.x, p.z);
+      if (score < bs) { bs = score; bi = i; }
+    }
+    if (bi >= 0) {
+      const p = activePickups[bi];
       const what = step && step.pickup === 'peachbox' ? 'Recoger caja de melocotones'
         : step && step.pickup === 'olive' ? 'Recoger caja de olivas'
         : step && step.pickup === 'peach' ? 'Recoger melocotón' : 'Recoger objeto de misión';
-      return { label: what, run: () => collectMissionPickup(i) };
+      return { x: p.x, z: p.z, label: what, run: () => collectMissionPickup(bi) };
     }
   }
   if (!step && dist2d(px, pz, CALANDINA.office.x, CALANDINA.office.z + 12) < 13)
@@ -4636,6 +4858,7 @@ function contextAction() {
   // 2 · Coche
   const car = nearestCar();
   if (car) return {
+    x: car.x, z: car.z,
     label: car.police && !car.owned ? 'Robar coche patrulla (2 ★)'
       : car.bike && car.driver ? 'Robar la moto (con conductor)'
       : car.bike ? (car.moto ? 'Coger la moto' : 'Coger la bici 🚲')
@@ -4646,14 +4869,14 @@ function contextAction() {
   };
   // 3 · Robo (solo en su contexto exacto, nunca por accidente)
   if (dist2d(px, pz, 27.5, 31) < 5.5)
-    return { label: 'Atracar la tienda (2 ★)', run: () => crimeInteract('shop') };
-  let victim = null, vd = 2.7;
+    return { x: 27.5, z: 31, label: 'Atracar la tienda (2 ★)', run: () => crimeInteract('shop') };
+  let victim = null, vd = 1e9;
   for (const p of peds) {
     if (p.fallen > 0 || p.robbedCd > 0 || p.isKid || p.isManolito || p.isBoss || !isBehindPed(p)) continue;
     const d = dist2d(p.x, p.z, px, pz);
-    if (d < vd) { vd = d; victim = p; }
+    if (d < 2.7 && facingScore(p.x, p.z) < vd) { vd = facingScore(p.x, p.z); victim = p; }
   }
-  if (victim) return { label: victim.isGuard ? 'Carterismo a un guardia (muy mala idea)' : 'Carterismo por la espalda', run: () => crimeInteract('pickpocket') };
+  if (victim) return { x: victim.x, z: victim.z, label: victim.isGuard ? 'Carterismo a un guardia (muy mala idea)' : 'Carterismo por la espalda', run: () => crimeInteract('pickpocket') };
   // 4 · Servicios, recoger y hablar
   if (dist2d(px, pz, 15, 26) < 8) return {
     label: state.health < 100 ? 'Tienda: recuperar salud (10 €)' : 'Tienda del pueblo',
@@ -4671,13 +4894,14 @@ function contextAction() {
       p.active = false; p.obj.visible = false; p.respawn = 45;
       state.money += 4; sfx.money(); toast('🍑 Melocotón recogido: +4 €', 1.8); updateHUD();
     } };
-  let talker = null, td = 3;
+  let talker = null, td = 1e9;
   for (const p of peds) {
     if (p.fallen > 0 || p.isKid) continue;
     const d = dist2d(p.x, p.z, px, pz);
-    if (d < td) { td = d; talker = p; }
+    if (d < 3 && facingScore(p.x, p.z) < td) { td = facingScore(p.x, p.z); talker = p; }
   }
   if (talker) return {
+    x: talker.x, z: talker.z,
     label: talker.isManolito ? 'Hablar con Don Manolito 👓' : talker.isMohamed ? 'Hablar con Mohamed' : talker.isKebabOwner ? `Hablar con ${talker.kebab.ownerName} (${talker.kebab.name})` : talker.isBoss ? 'Hablar con el encargado' : talker.isWorker ? 'Hablar con el trabajador' : talker.isGuard ? 'Hablar con el guardia' : 'Hablar',
     run: () => {
       shout(talker, talker.isManolito ? '¡Respeto absoluto!' : talker.isMohamed ? '¡Amego!' : talker.isKebabOwner ? '¡Pasa, amigo! ¡Kebab recién hecho!' : talker.isBoss ? 'Lo que diga Don Manolito.' : talker.isWorker ? pick(['¡Ojo con la carretilla!', '¡Que viene Don Manolito!', 'La TORBA no para hoy.']) : talker.isGuard ? 'Buenos días.' : talker.isAlcaniz ? pick(['¡Tres kebabs tenemos!', 'El mío, con picante.', 'Alcañiz, capital del kebab.']) : talker.isAndorra ? pick(ANDORRA_LINES) : pick(['¡Hola!', 'Buen día, ¿eh?', '¡Aúpa Calanda!']), 1.9);
@@ -4690,7 +4914,18 @@ function interact() {
   if (!state.playing || state.paused || introActive() || manolitoChoiceOpen) return;
   initAudio();
   const action = contextAction();
-  if (action) action.run();
+  if (action) { action.run(); vibrate(14); }
+}
+function updateActionHighlight(action) {
+  const show = !!(action && action.x !== undefined && !state.inCar);
+  actionRing.visible = show; actionDot.visible = show;
+  if (!show) return;
+  const y = groundHeight(action.x, action.z);
+  const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.12;
+  actionRing.scale.setScalar(pulse);
+  actionRing.position.set(action.x, y + 0.16, action.z);
+  actionDot.position.set(action.x, y + 2.55 + Math.sin(performance.now() * 0.005) * 0.16, action.z);
+  actionDot.rotation.y += 0.04;
 }
 // --- Delitos: testigos, calor policial y botín ------------------------------
 // Cada delito suma «calor»: con testigos suma entero y sin testigos solo una
@@ -4751,6 +4986,7 @@ function enterCar(car) {
   }
   if (car.rider) { car.group.remove(car.rider); car.rider = null; spawnDriver(car); }
   car.driver = false; car.route = -1; car.owned = true; car.speed = Math.min(car.speed, 2);
+  { const fade = $('fade'); if (fade && !settings.reduceMotion) { fade.style.opacity = 0.35; setTimeout(() => { fade.style.opacity = 0; }, 110); } }
   state.inCar = car;
   player.group.visible = false;
   sfx.door();
@@ -4867,6 +5103,9 @@ function exitCar(force = false) {
   playerState.heading = car.heading;
   state.inCar = null;
   player.group.visible = true;
+  player.group.position.set(playerState.x, playerState.y, playerState.z);
+  { const fade = $('fade'); if (fade && !settings.reduceMotion) { fade.style.opacity = 0.3; setTimeout(() => { fade.style.opacity = 0; }, 100); } }
+  save();
   car.speed = 0;
   sfx.door();
   if (!force && !car.police && !car.boat && typeof inGarage === 'function' && inGarage(car.x, car.z)) {
@@ -5134,9 +5373,9 @@ function updatePlayer(dt, t) {
       toast('🏊 Nadando en el embalse. Sin ahogarse: esto es Buñuel City.', 3);
     }
   } else playerState.swimToast = false;
-  if (!swimming && (keys.Space || touchBtn.jump) && playerState.grounded && !state.inCar) {
+  if (!swimming && (keys[settings.keys.jump] || touchBtn.jump || padBtn.jump) && playerState.grounded && !state.inCar) {
     playerState.vy = 7.6; playerState.grounded = false; sfx.jump();
-    keys.Space = false; touchBtn.jump = false;
+    keys[settings.keys.jump] = false; touchBtn.jump = false; padBtn.jump = false;
   }
   if (swimming) { /* la flotación manda */ }
   else if (!playerState.grounded || playerState.y > gy) {
@@ -5179,8 +5418,12 @@ function updatePlayer(dt, t) {
   }
   const prompt = $('prompt');
   const action = contextAction();
-  if (action) { prompt.textContent = 'E · ' + action.label; prompt.classList.remove('hidden'); }
-  else prompt.classList.add('hidden');
+  currentAction = action;
+  if (action) {
+    prompt.textContent = ('ontouchstart' in window ? '✋ · ' : keyLabel(settings.keys.action) + ' · ') + action.label;
+    prompt.classList.remove('hidden');
+  } else prompt.classList.add('hidden');
+  updateActionHighlight(action);
 }
 function syncCarMesh(car, dt) {
   const y = car.boat ? 0.32 + Math.sin(performance.now() / 1000 * 1.7) * 0.05 : groundHeight(car.x, car.z);
@@ -5239,7 +5482,7 @@ function updateDriving(dt, t = performance.now() / 1000) {
     const dmg = Math.abs(car.speed) * 0.55;
     car.health = Math.max(0, car.health - dmg);
     state.health = Math.max(5, state.health - dmg * 0.22);
-    sfx.crash(Math.abs(car.speed) / 60);
+    sfx.crash(Math.abs(car.speed) / 60); vibrate([35, 30, 55]);
     spawnParticles(car.x + fx * 2, 1, car.z + fz * 2, 0xffc94d, 12, 3.4, 0.6);
     if (Math.abs(car.speed) > 9) commitCrime(2, 'Choque sonado contra el mobiliario del pueblo.', car.x, car.z);
     car.speed *= -0.22; car.vx *= -0.2; car.vz *= -0.2;
@@ -5298,7 +5541,11 @@ function updateDriving(dt, t = performance.now() / 1000) {
     }
   }
   playerState.x = car.x; playerState.z = car.z;
-  $('prompt').classList.add('hidden');
+  const prompt = $('prompt');
+  prompt.textContent = ('ontouchstart' in window ? '✋ · ' : keyLabel(settings.keys.action) + ' · ') +
+    (car.boat ? 'Desembarcar 🛶' : 'Salir del vehículo');
+  prompt.classList.remove('hidden');
+  updateActionHighlight(null);
 }
 function updateTraffic(dt) {
   for (const car of cars) {
@@ -5326,14 +5573,15 @@ function updateTraffic(dt) {
       }
     }
     const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
-    const aheadX = car.x + fx * 9, aheadZ = car.z + fz * 9;
+    const lookAhead = 8 + Math.abs(car.speed) * 0.9; // mira más lejos si va rápido
+    const aheadX = car.x + fx * lookAhead, aheadZ = car.z + fz * lookAhead;
     const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
-    if (dist2d(aheadX, aheadZ, px, pz) < 5.2) {
-      target = 0;
+    if (dist2d(aheadX, aheadZ, px, pz) < 6.4) {
+      target = Math.min(target, 1.2); // frena con margen, sin clavar de golpe
       car.honkCd -= dt;
-      if (car.honkCd <= 0 && dist2d(car.x, car.z, px, pz) < 20) { sfx.horn(); car.honkCd = 4; }
+      if (car.honkCd <= 0 && dist2d(car.x, car.z, px, pz) < 34) { sfx.horn(car.x, car.z); car.honkCd = 4; }
     }
-    for (const p of peds) if (p.fallen <= 0 && dist2d(aheadX, aheadZ, p.x, p.z) < 4) target = 0;
+    for (const p of peds) if (p.fallen <= 0 && dist2d(aheadX, aheadZ, p.x, p.z) < 5) target = Math.min(target, 1);
     for (const o of cars) if (o !== car && dist2d(aheadX, aheadZ, o.x, o.z) < 5) target = Math.min(target, Math.abs(o.speed));
     car.speed = lerp(car.speed, target, clamp(dt * (target < car.speed ? 2.4 : 0.8), 0, 1));
     car.x += fx * car.speed * dt; car.z += fz * car.speed * dt;
@@ -5365,6 +5613,10 @@ function updatePeds(dt, t) {
       }
     }
     let sp = 0;
+    if (state.playing && !state.inCar && !p.isGuard && !p.isKid && !p.stationary && p.scared <= 0 && dPlayer < 3.6) {
+      p.greetCd = Math.max(0, (p.greetCd || 0) - dt);
+      if (p.greetCd <= 0) { shout(p, pick(['¡Hola!', 'Buenas.', '¡Aúpa!', 'Qué buen día, ¿eh?']), 1.5); p.greetCd = rand(22, 40); }
+    }
     if (p.stagger > 0) {
       p.group.rotation.z = Math.sin(t * 22) * 0.16 * p.stagger;
       p.group.position.set(p.x, groundHeight(p.x, p.z), p.z);
@@ -5416,9 +5668,12 @@ function updatePeds(dt, t) {
         if (state.bust > 2.6) { bustPlayer(); return; }
       }
       if (Math.random() < dt * 0.25) shout(p, '¡Alto a la Guardia Civil!', 1.6);
-    } else if (p.scared > 0 || (state.inCar && carSpeed > 4 && dPlayer < 13)) {
-      p.heading = angLerp(p.heading, Math.atan2(p.x - px, p.z - pz), dt * 6);
-      sp = 4.6;
+    } else if (p.scared > 0 || (state.inCar && carSpeed > 3.5 && dPlayer < 16)) {
+      // Esquiva hacia el lado libre, no solo en línea recta
+      const away = Math.atan2(p.x - px, p.z - pz);
+      const side = Math.sin(away - p.heading) >= 0 ? 0.55 : -0.55;
+      p.heading = angLerp(p.heading, away + side, dt * 6);
+      sp = 4.8;
     } else if (p.wait > 0) {
       p.wait -= dt;
       if (p.wait <= 0) { const spot = p.isMohamed ? pick(MOHAMED_SPOTS) : routineSpot(p); p.tx = spot[0] + rand(-6, 6); p.tz = spot[1] + rand(-6, 6); }
@@ -5486,9 +5741,11 @@ function updatePolice(dt, t) {
     }
   }
   if (sirenGain) {
-    const anyClose = policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 85) ||
-      (state.sirenOn && state.inCar && state.inCar.police);
-    sirenGain.gain.setTargetAtTime((!state.muted && anyClose) ? 0.02 : 0, AC ? AC.currentTime : 0, 0.08);
+    let nearest = 1e9;
+    for (const c of policeCars) if (c.active) nearest = Math.min(nearest, dist2d(c.x, c.z, px, pz));
+    const ownSiren = state.sirenOn && state.inCar && state.inCar.police;
+    const vol = ownSiren ? 0.02 : nearest < 130 ? 0.02 * clamp(1 - nearest / 140, 0.08, 1) : 0;
+    sirenGain.gain.setTargetAtTime(!state.muted ? vol : 0, AC ? AC.currentTime : 0, 0.08);
     if (sirenOsc) sirenOsc.frequency.value = 720 + Math.sin(t * 5.2) * 190;
   }
 }
@@ -5746,26 +6003,55 @@ function updateSky(dt) {
   }
 }
 const camTarget = new THREE.Vector3(0, 2, 26);
+function cameraBlockedAt(x, z) {
+  // ¿Hay una pared/edificio en este punto de la trayectoria de la cámara?
+  for (const c of colliders) {
+    if (c.hw < 1.2 && c.hd < 1.2) continue; // mobiliario bajo: no tapa la cámara
+    const dx = x - c.x, dz = z - c.z;
+    if (Math.abs(dx) > c.hw + c.hd + 0.5 || Math.abs(dz) > c.hw + c.hd + 0.5) continue;
+    const lx = dx * c.cos - dz * c.sin, lz = dx * c.sin + dz * c.cos;
+    if (Math.abs(lx) < c.hw + 0.35 && Math.abs(lz) < c.hd + 0.35) return true;
+  }
+  return false;
+}
+function cameraSafeDist(focus, dist) {
+  // Acorta la distancia hasta antes del primer obstáculo: no atraviesa paredes
+  const dirX = Math.sin(camYaw) * Math.cos(camPitch), dirZ = Math.cos(camYaw) * Math.cos(camPitch);
+  const steps = 14;
+  for (let i = 2; i <= steps; i++) {
+    const d = dist * i / steps;
+    if (cameraBlockedAt(focus.x + dirX * d, focus.z + dirZ * d))
+      return Math.max(2.1, dist * (i - 1) / steps);
+  }
+  return dist;
+}
 function updateCamera(dt) {
+  camIdleT += dt;
   const focus = state.inCar
     ? new THREE.Vector3(state.inCar.x, groundHeight(state.inCar.x, state.inCar.z) + 1.7, state.inCar.z)
     : new THREE.Vector3(playerState.x, playerState.y + 1.85, playerState.z);
-  if (!dragging) {
+  if (!dragging && settings.autoCam && camIdleT > 2.4) {
+    // Recolocación suave tras el personaje/coche si no tocas la cámara
     const heading = state.inCar ? state.inCar.heading : playerState.heading;
     const speed = state.inCar ? Math.abs(state.inCar.speed) : playerState.speed;
-    if (speed > (state.inCar ? 4 : 2.2)) camYaw = angLerp(camYaw, heading + Math.PI, clamp(dt * (state.inCar ? 1.7 : 1.1), 0, 1));
+    if (speed > (state.inCar ? 3.5 : 1.8))
+      camYaw = angLerp(camYaw, heading + Math.PI, clamp(dt * (settings.reduceMotion ? 0.7 : state.inCar ? 1.5 : 1.0), 0, 1));
   }
   const baseDist = [11, 6.5, 19][state.camMode] * (state.inCar ? 1.45 : 1);
   let dist = clamp(baseDist + (camDist - 11) * 0.55, 4.5, 34);
-  if (!state.inCar && (kebabAt(playerState.x, playerState.z, 0.4) || interiorAt(playerState.x, playerState.z, 0.4))) dist = Math.min(dist, 5.4); // en interiores, cámara cerca
+  const inside = !state.inCar && (kebabAt(playerState.x, playerState.z, 0.4) || interiorAt(playerState.x, playerState.z, 0.4));
+  if (inside) dist = Math.min(dist, 5.2); // en interiores, cámara cercana y estable
+  dist = cameraSafeDist(focus, dist);
   const cx = focus.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
   const cz = focus.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
   const cy = focus.y + Math.sin(camPitch) * dist + 0.6;
-  camera.position.lerp(new THREE.Vector3(cx, Math.max(cy, groundHeight(cx, cz) + 1.1), cz), clamp(dt * 7.5, 0, 1));
+  const k = clamp(dt * (settings.reduceMotion ? 5 : 7.5), 0, 1);
+  camera.position.lerp(new THREE.Vector3(cx, Math.max(cy, groundHeight(cx, cz) + 1.05), cz), k);
   camTarget.lerp(focus, clamp(dt * 11, 0, 1));
   camera.lookAt(camTarget);
-  const targetFov = state.inCar ? 58 + clamp(Math.abs(state.inCar.speed) / 38, 0, 1) * 13 : 58;
-  if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = lerp(camera.fov, targetFov, dt * 3.5); camera.updateProjectionMatrix(); }
+  const fovBoost = settings.reduceMotion ? 5 : 12;
+  const targetFov = state.inCar ? 58 + clamp(Math.abs(state.inCar.speed) / 38, 0, 1) * fovBoost : 58;
+  if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = lerp(camera.fov, targetFov, clamp(dt * 2.6, 0, 1)); camera.updateProjectionMatrix(); }
 }
 function updateZoneAndPoi() {
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
@@ -5778,6 +6064,7 @@ function updateZoneAndPoi() {
   if (best !== state.zone) { state.zone = best; $('zone-label').textContent = best; }
   let poi = null, pd = 1e9;
   for (const p of POIS) { const d = dist2d(px, pz, p.x, p.z); if (d < p.r && d < pd) { pd = d; poi = p; } }
+  if (poi && !state.discovered.has(poi.name)) { state.discovered.add(poi.name); }
   if (poi !== state.poi) {
     state.poi = poi;
     if (poi) { $('poi-name').textContent = '📍 ' + poi.name; $('poi-desc').textContent = poi.desc; $('poi-card').classList.remove('hidden'); }
@@ -5900,6 +6187,18 @@ function drawMinimap() {
     mm.beginPath(); mm.arc(mx, my, 8 + Math.sin(performance.now() * 0.006) * 1.6, 0, Math.PI * 2); mm.fill(); mm.stroke();
     mm.fillStyle = '#7a5210'; mm.font = 'bold 11px Arial'; mm.textAlign = 'center'; mm.fillText('!', mx, my + 4);
   }
+  if (state.pin) { // 📌 pin propio: flecha morada en el borde si queda lejos
+    let [mx, my] = toMap(state.pin.x, state.pin.z);
+    const d = Math.hypot(mx - C, my - C);
+    const edge = d > C - 18;
+    if (edge) { mx = C + (mx - C) / d * (C - 18); my = C + (my - C) / d * (C - 18); }
+    mm.save(); mm.translate(mx, my);
+    mm.rotate(Math.atan2(my - C, mx - C) + Math.PI / 2);
+    mm.fillStyle = '#c084fc'; mm.strokeStyle = '#fff'; mm.lineWidth = 1.8;
+    mm.beginPath(); mm.moveTo(0, -11); mm.lineTo(7, 7); mm.lineTo(0, 3); mm.lineTo(-7, 7); mm.closePath(); mm.fill(); mm.stroke();
+    mm.restore();
+    if (!edge) { mm.font = 'bold 12px Arial'; mm.textAlign = 'center'; mm.fillText('📌', mx, my - 12); }
+  }
   for (const c of policeCars) if (c.active) { const [mx, my] = toMap(c.x, c.z); mm.fillStyle = Math.sin(performance.now() * 0.012) > 0 ? '#ff4444' : '#4466ff'; mm.beginPath(); mm.arc(mx, my, 5, 0, Math.PI * 2); mm.fill(); }
   // Cono de visión y flecha del jugador: siempre hacia arriba
   mm.fillStyle = 'rgba(255,255,255,.16)';
@@ -5978,6 +6277,40 @@ const MAP_LABELS = [
   { x: 420, z: 380, text: 'A-226 Mas de las Matas', name: 'A-226 · a Mas de las Matas', ax: 424, az: 352, heading: 0.41 },
 ];
 const teleportSel = { hoverLabel: null }; // solo etiquetas: sin destino libre
+let pinMode = false; // 📌 modo pin: tocar el mapa pone pin (no teletransporta)
+function setPin(x, z, name) {
+  state.pin = { x: Math.round(x), z: Math.round(z), name: name || teleportPlaceName(x, z) };
+  pinMode = false;
+  updateBigmapDestUI(); drawBigmap(); updatePinHUD(); save();
+  toast(`📌 Pin puesto en ${state.pin.name}. Sigue la flecha morada del minimapa.`, 3.4);
+  vibrate(16);
+}
+function clearPin(silent = false) {
+  if (!state.pin) return;
+  state.pin = null; pinMode = false;
+  updateBigmapDestUI(); updatePinHUD(); save();
+  if (state.bigmap) drawBigmap();
+  if (!silent) toast('📌 Pin quitado.', 2);
+}
+function updatePinHUD() {
+  const el = $('pin-hud'); if (!el) return;
+  if (!state.pin || !state.playing) { el.classList.add('hidden'); return; }
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  const d = Math.round(dist2d(px, pz, state.pin.x, state.pin.z));
+  el.textContent = `📌 ${state.pin.name} · ${d} m`;
+  el.classList.remove('hidden');
+}
+function updatePin(dt) {
+  if (!state.pin || !state.playing) return;
+  const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
+  if (dist2d(px, pz, state.pin.x, state.pin.z) < 9) {
+    toast(`📌 ¡Has llegado a ${state.pin.name}!`, 3.2);
+    vibrate([20, 50, 20]);
+    clearPin(true);
+    return;
+  }
+  updatePinHUD();
+}
 const RIVER_LINES = [
   { pts: [[300, -460], [292, -300], [300, -140], [288, 0], [292, 78], [262, 180], [215, 265], [150, 350], [70, 420]], half: 8.5 },
   { pts: [[-560, -40], [-420, 6], [-300, 34], [-180, 58], [-60, 66], [80, 70], [200, 76], [292, 78]], half: 5.5 },
@@ -6096,10 +6429,16 @@ function bigmapLabelAt(clientX, clientY) {
 }
 function updateBigmapDestUI() {
   const label = $('bigmap-dest');
+  const pinBtn = $('btn-pin-mode'), clearBtn = $('btn-pin-clear');
+  if (pinBtn) { pinBtn.classList.toggle('pin-active', pinMode); pinBtn.textContent = pinMode ? '📌 Toca el mapa…' : '📌 Poner pin'; }
+  if (clearBtn) clearBtn.classList.toggle('hidden', !state.pin);
   if (!label) return;
-  label.textContent = teleportSel.hoverLabel
+  label.textContent = pinMode
+    ? '📌 Toca cualquier punto del mapa para poner el pin (no teletransporta)'
+    : teleportSel.hoverLabel
     ? `⚡ Toca la etiqueta para teletransportarte a ${teleportSel.hoverLabel.name}`
-    : '📍 Toca una etiqueta o un destino rápido para teletransportarte allí' +
+    : '📍 Toca una etiqueta para teletransportarte · o 📌 Poner pin para guiarte' +
+      (state.pin ? ` · pin en ${state.pin.name}` : '') +
       (state.inCar ? ' · con el coche' : '') +
       (state.wanted > 0 ? ' · las estrellas te siguen' : '');
 }
@@ -6168,12 +6507,21 @@ function teleportTo(x, z, name, arrivalHeading = null) {
     });
     mapCanvas.addEventListener('pointerdown', e => {
       e.preventDefault(); e.stopPropagation();
-      // Solo etiquetas/puntos de lugar: tocar el resto del mapa no hace nada.
+      if (pinMode) { // 📌 pin propio: guía, no teletransporta
+        const w = bigmapToWorld(e.clientX, e.clientY);
+        setPin(clamp(w.x, WORLD.minX, WORLD.maxX), clamp(w.z, WORLD.minZ, WORLD.maxZ));
+        return;
+      }
+      // Teletransporte: solo etiquetas/puntos de lugar.
       const labelHit = bigmapLabelAt(e.clientX, e.clientY);
       if (labelHit) teleportTo(labelHit.ax, labelHit.az, labelHit.name, labelHit.heading);
-      else toast('🗺 Toca una etiqueta de lugar para teletransportarte allí.', 2.2);
+      else toast('🗺 Toca una etiqueta para teletransportarte, o activa 📌 Poner pin para guiarte.', 2.6);
     });
   }
+  const btnPin = $('btn-pin-mode');
+  if (btnPin) btnPin.onclick = e => { e.stopPropagation(); pinMode = !pinMode; updateBigmapDestUI(); drawBigmap(); };
+  const btnPinClear = $('btn-pin-clear');
+  if (btnPinClear) btnPinClear.onclick = e => { e.stopPropagation(); clearPin(); };
   const btnClose = $('btn-bigmap-close');
   if (btnClose) btnClose.onclick = e => { e.stopPropagation(); toggleBigmap(); };
   const destBox = $('bigmap-destinations');
@@ -6256,6 +6604,12 @@ function drawBigmap() {
   }
   const step = currentStep();
   if (step) { g.fillStyle = '#ffd166'; g.strokeStyle = '#7a5210'; g.lineWidth = 2.5; g.beginPath(); g.arc(sx(step.x), sz(step.z), 13, 0, Math.PI * 2); g.fill(); g.stroke(); g.fillStyle = '#7a5210'; g.font = 'bold 16px Arial'; g.fillText('!', sx(step.x), sz(step.z) + 5); }
+  if (state.pin) {
+    g.font = 'bold 26px Arial'; g.textAlign = 'center';
+    g.fillText('📌', sx(state.pin.x), sz(state.pin.z) + 6);
+    g.strokeStyle = '#a855f7'; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(sx(state.pin.x), sz(state.pin.z), 15, 0, Math.PI * 2); g.stroke();
+  }
   const px = state.inCar ? state.inCar.x : playerState.x, pz = state.inCar ? state.inCar.z : playerState.z;
   g.fillStyle = '#fff'; g.strokeStyle = '#222'; g.lineWidth = 2.5;
   g.beginPath(); g.arc(sx(px), sz(pz), 8, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -6277,6 +6631,33 @@ function startGame(continueSave) {
       state.fishCaught = s.fishCaught || 0; state.drumPlays = s.drumPlays || 0;
       state.petancaWins = s.petancaWins || 0; state.racesDone = s.racesDone || 0;
       state.museumVisits = s.museumVisits || 0; state.cinemaSeen = !!s.cinemaSeen; // guardados antiguos: a cero
+      state.health = clamp(s.health ?? 100, 5, 100);
+      state.wanted = clamp(s.wanted || 0, 0, 5); state.loot = s.loot || 0;
+      state.pin = (s.pin && isFinite(s.pin.x) && isFinite(s.pin.z)) ? s.pin : null;
+      state.discovered = new Set(Array.isArray(s.discovered) ? s.discovered : []);
+      if (s.pos && isFinite(s.pos.x) && isFinite(s.pos.z) && state.mohamedDone) {
+        // Continuar donde lo dejaste (guardados antiguos sin pos: plaza, como antes)
+        playerState.x = clamp(s.pos.x, WORLD.minX, WORLD.maxX);
+        playerState.z = clamp(s.pos.z, WORLD.minZ, WORLD.maxZ);
+        playerState.heading = s.pos.heading ?? Math.PI;
+        playerState.y = groundHeight(playerState.x, playerState.z);
+        player.group.position.set(playerState.x, playerState.y, playerState.z);
+        player.group.rotation.y = playerState.heading;
+        camYaw = playerState.heading + Math.PI;
+        if (s.vehicle) {
+          const car = s.vehicle.boat ? boat : cars[s.vehicle.index];
+          if (car) {
+            car.x = s.vehicle.x; car.z = s.vehicle.z; car.heading = s.vehicle.heading || 0;
+            car.health = s.vehicle.health ?? 100; car.owned = true;
+            car.stolen = !!s.vehicle.stolen; car.driver = false; car.route = -1; car.speed = 0;
+            if (car.police) car.active = false;
+            state.inCar = car; player.group.visible = false;
+            playerState.x = car.x; playerState.z = car.z;
+            syncCarMesh(car, 0.016);
+            camYaw = car.heading + Math.PI;
+          }
+        }
+      }
     }
   } else state.mohamedDone = false;
   state.playing = true;
@@ -6290,23 +6671,30 @@ function startGame(continueSave) {
   syncEyes();
   if (m) { if (!continueSave || state.step === 0) showDialog(m.intro); beginStep(); objectiveToast('📜 ' + m.title + ' · mundo libre, sin prisas · pulsa 📜 o J'); }
   else { marker.visible = false; toast('Buñuel City libre 🥁 Busca ojos 👁, pesca, tambor, fotos…', 4); }
-  updateHUD();
+  updateHUD(); updatePinHUD();
 }
 $('btn-play').onclick = () => startGame(false);
 {
   const s = loadSave();
-  if (s && (s.mission > 0 || s.step > 0 || (s.eyes && s.eyes.length))) {
+  if (s && (s.mohamed || s.mission > 0 || s.step > 0 || (s.eyes && s.eyes.length) || s.pos)) {
     const btn = $('btn-continue');
     btn.classList.remove('hidden');
     btn.textContent = `Continuar · misión ${Math.min(s.mission + 1, MISSIONS.length)} de ${MISSIONS.length}`;
     btn.onclick = () => startGame(true);
   }
 }
-applyQuality();
+applyQuality(); applySettings();
 let lastT = performance.now(), hudT = 0, saveT = 0;
 let fpsAcc = 0, fpsFrames = 0, fpsT = 0; // bajada automática si el FPS cae
+let batterySkip = false;
 function animate(now) {
-  requestAnimationFrame(animate);
+  addEventListener('visibilitychange', () => { if (document.hidden && state.playing) save(); });
+addEventListener('beforeunload', () => { if (state.playing) save(); });
+requestAnimationFrame(animate);
+  if (settings.battery && state.playing) { // ahorro: ~30 fps
+    batterySkip = !batterySkip;
+    if (batterySkip) return;
+  }
   const rawDt = (now - lastT) / 1000;
   const dt = clamp(rawDt, 0.001, 0.05);
   lastT = now;
@@ -6323,6 +6711,7 @@ function animate(now) {
     }
   }
   const t = now / 1000;
+  pollGamepad(dt);
   if (state.playing && !state.paused && !state.bigmap) {
     if (introActive()) updateIntro(dt, t);
     else if (manolitoChoiceOpen) { /* Don Manolito espera tu respuesta */ }
@@ -6337,13 +6726,15 @@ function animate(now) {
     updateCalandina(dt, t);
     updateKebabs(dt, t); updateAndorra(dt, t); updateInteriors(dt, t);
     updateMissions(dt);
+    updatePin(dt);
     updateZoneAndPoi();
     if (state.health < 100 && state.wanted === 0 && !introActive()) state.health = Math.min(100, state.health + dt * 0.55);
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').classList.add('hidden'); }
     hudT -= dt;
     if (hudT <= 0) { updateHUD(); hudT = 0.18; }
     saveT -= dt;
-    if (saveT <= 0) { save(); saveT = 12; }
+    if (saveT <= 0) { save(); saveT = 6; } // guardado automático frecuente
+    if (savedIndicatorT > 0) { savedIndicatorT -= dt; if (savedIndicatorT <= 0) $('saved-indicator').classList.remove('show'); }
     drawMinimap();
   } else if (!state.playing) {
     const a = t * 0.07;
@@ -6392,4 +6783,9 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   toggleMissionBox, objectiveToast, renderProgress, showPauseSection, togglePause,
   cycleRadio, RADIO_STATIONS, updateLiving, routineSpot, dogs, kidPeds, seatedPeds, birds, bus,
   applyQuality, cycleQuality, get quality() { return quality; }, spawnPuff, TEX, MAT, lampGlowMat,
-  get calandinaTruck() { return calandinaTruck; } };
+  get calandinaTruck() { return calandinaTruck; },
+  settings, saveSettings, applySettings, vibrate, facingScore, updateActionHighlight,
+  cameraSafeDist, cameraBlockedAt, updateCamera, pollGamepad, padVec, padBtn,
+  setPin, clearPin, updatePin, updatePinHUD, get pinMode() { return pinMode; },
+  setPinMode: v => { pinMode = v; updateBigmapDestUI(); },
+  renderDiary, spatialAt, save, loadSave, get currentAction() { return currentAction; } };

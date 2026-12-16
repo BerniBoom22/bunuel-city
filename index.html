@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Buñuel City — La ciudad sin ley · Calanda 3D</title>
 <meta name="description" content="Buñuel City: videojuego web 3D original de mundo abierto ambientado en una recreación estilizada de Calanda, Teruel, la ciudad de Luis Buñuel. Tambores, cine, melocotón tardío, Los Arcos y el embalse.">
-<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16j">
-<link rel="stylesheet" href="style.css?v=2026-12-16j">
+<link rel="icon" type="image/svg+xml" href="logo.svg?v=2026-12-16k">
+<link rel="stylesheet" href="style.css?v=2026-12-16k">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -34,6 +34,8 @@
       <div id="mission-timer"></div>
     </div>
     <div id="objective-toast" class="hidden"></div>
+    <div id="saved-indicator" class="hidden">Guardado ✓</div>
+    <div id="pin-hud" class="hidden"></div>
     <div id="toast" class="hidden"></div>
     <div id="poi-card" class="hidden"><div id="poi-name"></div><div id="poi-desc"></div></div>
     <div id="prompt" class="hidden"></div>
@@ -67,6 +69,7 @@
     <div id="vignette"></div>
   </div>
   <div id="touch" class="hidden">
+    <div id="joystick-zone" aria-hidden="true"></div>
     <div id="joystick"><div id="joystick-knob"></div></div>
     <div id="touch-buttons">
       <button data-btn="action" title="Acción / interactuar">✋</button>
@@ -80,17 +83,39 @@
   <div id="start-screen">
     <div class="panel start-panel">
       <div class="kicker">CALANDA · BAJO ARAGÓN · TERUEL</div>
-      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16j" alt="Buñuel City: La ciudad sin ley"></h1>
+      <h1 class="logo-title"><img class="game-logo" src="logo.svg?v=2026-12-16k" alt="Buñuel City: La ciudad sin ley"></h1>
       <p class="tagline">Tambores, cine y melocotones en el pueblo de Luis Buñuel. A pie o en coche, tú mandas.</p>
       <button id="btn-play">▶ &nbsp;Jugar en 3D</button>
       <button id="btn-continue" class="secondary hidden">Continuar partida guardada</button>
       <p class="small start-hint">Controles, mundo y progreso: en el menú de pausa ⏸</p>
+      <div id="pause-diary" class="hidden">
+        <p class="pause-info">Lo que te queda por descubrir, sin prisas. Las pistas son suaves:
+        el pueblo se disfruta paseando.</p>
+        <div id="diary-content" class="progress-list"></div>
+        <button id="btn-diary-back" class="secondary">← Volver al menú</button>
+      </div>
+      <div id="pause-settings" class="hidden">
+        <p class="pause-info">Comodidad y accesibilidad. Todo se guarda en este navegador.</p>
+        <button id="btn-set-autocam" class="secondary">🎥 Cámara automática: sí</button>
+        <button id="btn-set-vibrate" class="secondary">📳 Vibración: sí</button>
+        <button id="btn-set-hud" class="secondary">🔎 Texto HUD: normal</button>
+        <button id="btn-set-contrast" class="secondary">◐ Contraste HUD: normal</button>
+        <button id="btn-set-motion" class="secondary">🌀 Reducir movimiento: no</button>
+        <button id="btn-set-touch" class="secondary">👆 Botones táctiles: normales</button>
+        <button id="btn-set-battery" class="secondary">🔋 Ahorro de batería: no</button>
+        <h3>⌨️ Reasignar teclas</h3>
+        <p class="small">Toca un botón y pulsa la tecla nueva. Esc cancela.</p>
+        <button id="btn-key-action" class="secondary">Acción: E</button>
+        <button id="btn-key-punch" class="secondary">Puñetazo: F</button>
+        <button id="btn-key-jump" class="secondary">Saltar / derrape: Espacio</button>
+        <button id="btn-settings-back" class="secondary">← Volver al menú</button>
+      </div>
       <p class="small"><a href="https://berniboom22.github.io/bunuel-city-classic/">Versión clásica 2D «Buñuel City Classic» →</a></p>
     </div>
   </div>
   <div id="pause-screen" class="hidden">
     <div class="panel pause-panel">
-      <img class="pause-logo" src="logo.svg?v=2026-12-16j" alt="Buñuel City: La ciudad sin ley">
+      <img class="pause-logo" src="logo.svg?v=2026-12-16k" alt="Buñuel City: La ciudad sin ley">
       <h2>⏸ Pausa</h2>
       <p class="pause-sub">Buñuel City · el tambor descansa un momento</p>
       <div id="pause-menu">
@@ -100,6 +125,8 @@
         <button id="btn-progress" class="secondary">📜 Misiones y coleccionables</button>
         <button id="btn-sound" class="secondary">🔊 Sonido y radio</button>
         <button id="btn-quality-menu" class="secondary">🎨 Calidad gráfica</button>
+        <button id="btn-diary" class="secondary">🧭 Diario de actividades</button>
+        <button id="btn-settings" class="secondary">⚙️ Ajustes y accesibilidad</button>
         <button id="btn-restart" class="secondary danger">↺ Reiniciar historia</button>
       </div>
       <div id="pause-progress" class="hidden">
@@ -130,12 +157,15 @@
           <div><kbd>F</kbd> / clic</div><div>Puñetazo (a vecinos, guardias y mobiliario)</div>
           <div><kbd>G</kbd></div><div>Sirena (en una patrulla robada)</div>
           <div><kbd>H</kbd> · <kbd>C</kbd></div><div>Claxon · cámara</div>
-          <div><kbd>Tab</kbd> / 🗺</div><div>Mapa completo y <strong>teletransporte</strong>: toca una etiqueta o punto de lugar para teletransportarte directamente allí (solo etiquetas, cada una con su buen sitio de llegada). El minimapa gira con la cámara, como en los GTA</div>
+          <div><kbd>Tab</kbd> / 🗺</div><div>Mapa completo: toca una etiqueta para <strong>teletransportarte</strong> allí, o activa <strong>📌 Poner pin</strong> y toca cualquier punto para que el minimapa te guíe sin teletransportarte. El minimapa gira con la cámara, como en los GTA</div>
           <div><kbd>J</kbd> / 📜</div><div>Ver u ocultar el objetivo de misión (oculto por defecto: manda el mundo libre)</div>
           <div><kbd>Q</kbd> / 📻</div><div>Radio en el coche: jota/guitarra · techno suave · tambores · apagada</div>
           <div><kbd>P</kbd> / <kbd>Esc</kbd> · <kbd>M</kbd></div><div>Menú de pausa · música y sonido on/off</div>
         </div>
-        <p class="small">En móvil: joystick virtual, un botón grande ✋ de Acción contextual
+        <p class="small">🎮 <strong>Mando:</strong> stick izquierdo moverse/conducir, stick derecho cámara,
+        A/Cruz Acción, X/Cuadrado puñetazo, gatillo correr/acelerar, Select mapa y Start pausa.
+        Las teclas de Acción, Puñetazo y Saltar se pueden reasignar en ⚙️ Ajustes.</p>
+        <p class="small">En móvil: joystick flotante donde pongas el dedo en la mitad izquierda, un botón grande ✋ de Acción contextual
         (el aviso dice qué hará: recoger, hablar, robar, calibrar…) y arrastrar para la cámara.
         En el HUD tienes 📜 🗺 📻 ⏸.</p>
         <button id="btn-controls-back" class="secondary">← Volver al menú</button>
@@ -182,14 +212,38 @@
         <p class="small">Toca para cambiar entre Alta, Media y Baja. Tu elección se recuerda.</p>
         <button id="btn-quality-back" class="secondary">← Volver al menú</button>
       </div>
+      <div id="pause-diary" class="hidden">
+        <p class="pause-info">Lo que te queda por descubrir, sin prisas. Las pistas son suaves:
+        el pueblo se disfruta paseando.</p>
+        <div id="diary-content" class="progress-list"></div>
+        <button id="btn-diary-back" class="secondary">← Volver al menú</button>
+      </div>
+      <div id="pause-settings" class="hidden">
+        <p class="pause-info">Comodidad y accesibilidad. Todo se guarda en este navegador.</p>
+        <button id="btn-set-autocam" class="secondary">🎥 Cámara automática: sí</button>
+        <button id="btn-set-vibrate" class="secondary">📳 Vibración: sí</button>
+        <button id="btn-set-hud" class="secondary">🔎 Texto HUD: normal</button>
+        <button id="btn-set-contrast" class="secondary">◐ Contraste HUD: normal</button>
+        <button id="btn-set-motion" class="secondary">🌀 Reducir movimiento: no</button>
+        <button id="btn-set-touch" class="secondary">👆 Botones táctiles: normales</button>
+        <button id="btn-set-battery" class="secondary">🔋 Ahorro de batería: no</button>
+        <h3>⌨️ Reasignar teclas</h3>
+        <p class="small">Toca un botón y pulsa la tecla nueva. Esc cancela.</p>
+        <button id="btn-key-action" class="secondary">Acción: E</button>
+        <button id="btn-key-punch" class="secondary">Puñetazo: F</button>
+        <button id="btn-key-jump" class="secondary">Saltar / derrape: Espacio</button>
+        <button id="btn-settings-back" class="secondary">← Volver al menú</button>
+      </div>
       <p class="small"><a href="https://berniboom22.github.io/bunuel-city-classic/">Versión clásica 2D «Buñuel City Classic» →</a></p>
     </div>
   </div>
   <div id="bigmap-screen" class="hidden">
-    <div class="bigmap-hint">🗺 Buñuel City · toca una etiqueta para teletransportarte a ese lugar ⚡ · <kbd>Tab</kbd> para cerrar</div>
+    <div class="bigmap-hint">🗺 Buñuel City · toca una etiqueta para teletransportarte ⚡ · o 📌 Poner pin para guiarte · <kbd>Tab</kbd> para cerrar</div>
     <canvas id="bigmap" width="920" height="680"></canvas>
     <div id="bigmap-bar">
       <div id="bigmap-dest">📍 Toca una etiqueta o un destino rápido para teletransportarte allí</div>
+      <button id="btn-pin-mode" class="secondary">📌 Poner pin</button>
+      <button id="btn-pin-clear" class="secondary hidden">Quitar pin</button>
       <button id="btn-bigmap-close" class="secondary">Cerrar</button>
     </div>
     <div id="bigmap-destinations" aria-label="Destinos rápidos"></div>
@@ -200,6 +254,6 @@
   </div>
   <div id="fade"></div>
 </div>
-<script type="module" src="game.js?v=2026-12-16j"></script>
+<script type="module" src="game.js?v=2026-12-16k"></script>
 </body>
 </html>

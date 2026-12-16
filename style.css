@@ -142,3 +142,21 @@ kbd{background:#222a44;border:1px solid #4a587f;border-bottom-width:3px;border-r
   .pause-info{font-size:14px}
   #pause-menu button{padding:14px 12px}
 }
+
+/* --- Paquete de pulido: ajustes, pin, guardado y móvil cómodo --- */
+:root{--hud-scale:1;--touch-scale:1}
+#hud{font-size:calc(16px * var(--hud-scale))}
+#zone-label,#clock,#eyes{font-size:calc(15px * var(--hud-scale))}
+#money{font-size:calc(30px * var(--hud-scale))}
+#prompt,#toast,#poi-desc,#dialog-text{font-size:calc(15px * var(--hud-scale))}
+body.hud-contrast #prompt,body.hud-contrast #toast,body.hud-contrast #zone-label,body.hud-contrast #hud-top-right,body.hud-contrast #poi-card,body.hud-contrast #dialog{background:rgba(0,0,0,.88);color:#fff;text-shadow:none}
+body.hud-contrast #prompt{border:2px solid #ffd166}
+#saved-indicator{position:absolute;left:16px;bottom:16px;background:rgba(10,30,18,.72);border:1px solid rgba(139,226,107,.7);color:#c9f5b8;font-weight:800;font-size:13px;padding:6px 12px;border-radius:999px;opacity:0;transition:opacity .35s;pointer-events:none}
+#saved-indicator.show{opacity:1}
+#pin-hud{position:absolute;top:14px;right:50%;transform:translateX(50%);margin-top:52px;background:rgba(40,18,54,.78);border:1px solid #d8b4fe;color:#f3e8ff;font-weight:800;font-size:13.5px;padding:6px 14px;border-radius:999px;pointer-events:none;white-space:nowrap}
+#joystick-zone{position:absolute;left:0;bottom:0;width:46%;height:72%;pointer-events:auto;touch-action:none}
+#joystick{opacity:.92;transform:scale(var(--touch-scale));transform-origin:bottom left}
+#touch-buttons{transform:scale(var(--touch-scale));transform-origin:bottom right}
+#bigmap-bar button.pin-active{background:linear-gradient(180deg,#d8b4fe,#a855f7);color:#fff}
+#pause-settings button,#pause-diary button{margin:7px auto}
+@media (max-width:700px){#pin-hud{top:150px;margin-top:44px;font-size:12.5px}#saved-indicator{bottom:190px}}
