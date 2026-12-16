@@ -473,7 +473,7 @@ const POIS = [
   { x: -150, z: 168, r: 44, name: 'Almazara · Aceite del Bajo Aragón', desc: 'El aceite de oliva virgen extra del Bajo Aragón tiene denominación de origen: empeltre y arbequina de los olivares que rodean Calanda, molidos en la almazara.' },
   { x: -196, z: -96, r: 40, name: 'Memoria de 1938', desc: 'Calanda sufrió la Guerra Civil en el frente de Aragón; la ofensiva de 1938 dejó huellas profundas. Este rincón invita a recordar con respeto.' },
   { x: 255, z: 365, r: 88, name: 'La Calandina', desc: 'Mega complejo agroindustrial de la cooperativa: naves enormes, muelles, báscula, cámaras frigoríficas y la línea de calibrado donde el melocotón tardío de Calanda se clasifica por calibre antes de salir en camión a media Europa.' },
-  { x: 96, z: 48, r: 34, name: 'Casa de Bernat 🏠', desc: 'Tu casa en la calle Virgen del Campo de Calanda: entra, duerme para guardar partida y deja el coche en el garaje, que queda guardado entre sesiones.' },
+  { x: 96, z: 48, r: 34, name: 'Tu casa 🏠', desc: 'Tu casa en la calle Virgen del Campo de Calanda: entra, duerme para guardar partida y deja el coche en el garaje, que queda guardado entre sesiones.' },
   { x: -330, z: -620, r: 88, name: 'Andorra (Teruel) ⛏️', desc: 'Pueblo minero del Bajo Aragón, de la Ruta del Tambor y el Bombo: iglesia de la Natividad, Museo Minero MWINAS y la memoria del carbón. Y no, no es el país de los Pirineos.' },
   { x: -330, z: -666, r: 40, name: 'Iglesia de la Natividad', desc: 'Iglesia parroquial de Andorra, dedicada a la Natividad de Nuestra Señora, presidiendo la plaza con su torre.' },
   { x: -272, z: -574, r: 42, name: 'Museo Minero MWINAS', desc: 'El museo que guarda la memoria minera de Andorra: vagonetas, castillete y la historia de generaciones de mineros del carbón. Pulsa Acción en la puerta para la visita guiada.' },
@@ -1037,7 +1037,7 @@ streetSign(34, 24, 0, 'CALLE ZARAGOZA'); streetSign(-110, 16, 0, 'CALLE SAN ROQU
 streetSign(-46, -30, 0, 'CALLE DE LA IGLESIA'); streetSign(112, 8, 0, 'CALLE DEL PILAR');
 streetSign(-154, -64, Math.PI / 2, 'CALLE DEL CALVARIO'); streetSign(-196, -12, 0, 'CALLE DE LA HOYA');
 streetSign(48, 52, Math.PI / 2, 'CALLE VIRGEN DEL CAMPO');
-streetRow(44, 58, 74, 58, -1); streetRow(128, 58, 152, 58, -1); // casas de la calle (hueco para la de Bernat y su garaje)
+streetRow(44, 58, 74, 58, -1); streetRow(128, 58, 152, 58, -1); // casas de la calle (hueco para la casa del jugador y su garaje)
 
 // --- Alcañiz: pueblo vecino pequeño… con 3 kebabs ---------------------------
 // Al noreste por la N-420. Miniatura con gracia: plaza, colegiata de Santa
@@ -1283,7 +1283,7 @@ function tree(x, z, kind, s = 1) {
   else pushInst('canopy', x, y + 3.4 * s, z, srand() * 3, s, s, s);
 }
 // --- Andorra (Teruel): pueblo minero al noroeste ----------------------------
-// Tercer pueblo, donde vive Bernat: plaza con iglesia de la Natividad,
+// Tercer pueblo minero: plaza con iglesia de la Natividad,
 // Museo Minero MWINAS con vagoneta y castillete, la chimenea de la térmica
 // en el horizonte (demolida en la realidad, aquí sigue como guiño) y la
 // ermita de San Macario en alto. También es de tambores: Ruta del Tambor.
@@ -3061,11 +3061,11 @@ function startRace() {
   sfx.pickup();
 }
 
-// --- Interiores amueblados + casa de Bernat + barca -------------------------
+// --- Interiores amueblados + casa del jugador + barca -------------------------
 // Iglesia de la Esperanza, Centro Buñuel (cine), bar de la plaza y la casa
-// de Bernat en la calle Virgen del Campo de Calanda, con garaje donde el
+// del jugador en la calle Virgen del Campo de Calanda, con garaje donde el
 // coche que dejes queda guardado entre sesiones. Y una barca en el embalse.
-const BERNAT_HOUSE = { cx: 96, cz: 42, door: { x: 96, z: 49 }, garage: { x: 117, z: 44 } };
+const PLAYER_HOUSE = { cx: 96, cz: 42, door: { x: 96, z: 49 }, garage: { x: 117, z: 44 } };
 const GARAGE_KEY = 'bunuel-city-garage';
 let cinemaScreen = null, cinemaCtx = null, cinemaTex = null, tvScreenMat = null;
 const BOAT_HOME = { x: 166, z: 424, heading: -1.2 };
@@ -3199,11 +3199,11 @@ let boat = null;
   }
 }
 {
-  // Casa de Bernat en la calle Virgen del Campo (Calanda): base con garaje
-  const casa = interiorShell('casa-bernat', BERNAT_HOUSE.cx, BERNAT_HOUSE.cz, 0, 16, 12, 7,
+  // Tu casa en la calle Virgen del Campo (Calanda): base con garaje
+  const casa = interiorShell('casa-jugador', PLAYER_HOUSE.cx, PLAYER_HOUSE.cz, 0, 16, 12, 7,
     facadeMat(0xf0e2c8), { doorW: 3.2, roofH: 3, floorMat: mat(0xc9a876) });
   const g = casa.group;
-  const s = sign('🏠 CASA DE BERNAT', 8.5, 1.5,
+  const s = sign('🏠 TU CASA', 8.5, 1.5,
     { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 60px Georgia,serif' });
   s.position.set(0, 5.9, 6.22); g.add(s);
   const aw = box(9, 0.12, 2, awningMat(0x2a7f62), 0, 3.8, 6.9); aw.rotation.x = 0.32; g.add(aw);
@@ -3213,10 +3213,10 @@ let boat = null;
     for (let i = 0; i < 4; i++) g.add(blob(0.24, mat(pick([0xd94f6a, 0xe63946, 0x3f7d3a])), wx - 1.1 + i * 0.72, 1.28, 6.25));
   }
   // Jardín delantero con buzón y camino
-  scene.add(box(18, 0.12, 7, mat(0x6d9a4e), BERNAT_HOUSE.cx, 0.06, BERNAT_HOUSE.cz + 9.5, false));
-  scene.add(box(3, 0.16, 7, groundMat(MAT.plazaPaving, 2, 4), BERNAT_HOUSE.cx, 0.1, BERNAT_HOUSE.cz + 9.5, false));
-  scene.add(box(0.7, 0.55, 0.5, mat(0xb23a48), BERNAT_HOUSE.cx + 2.6, 1.15, BERNAT_HOUSE.cz + 12.4));
-  scene.add(cyl(0.06, 0.06, 1.1, MAT.metal, BERNAT_HOUSE.cx + 2.6, 0.55, BERNAT_HOUSE.cz + 12.4, 8));
+  scene.add(box(18, 0.12, 7, mat(0x6d9a4e), PLAYER_HOUSE.cx, 0.06, PLAYER_HOUSE.cz + 9.5, false));
+  scene.add(box(3, 0.16, 7, groundMat(MAT.plazaPaving, 2, 4), PLAYER_HOUSE.cx, 0.1, PLAYER_HOUSE.cz + 9.5, false));
+  scene.add(box(0.7, 0.55, 0.5, mat(0xb23a48), PLAYER_HOUSE.cx + 2.6, 1.15, PLAYER_HOUSE.cz + 12.4));
+  scene.add(cyl(0.06, 0.06, 1.1, MAT.metal, PLAYER_HOUSE.cx + 2.6, 0.55, PLAYER_HOUSE.cz + 12.4, 8));
   // Salón acogedor: sofá, tele, alfombra, mesa
   g.add(box(7.5, 0.14, 5.5, mat(0x7a3b4a), -3.4, 0.24, 1.4, false)); // alfombra
   const sofaMat = mat(0x3d6e8c, 0.9);
@@ -3224,32 +3224,33 @@ let boat = null;
   g.add(roundedBox(4.6, 1.5, 0.55, sofaMat, -3.4, 1.45, 4.15, 0.24));
   for (const sd of [-1, 1]) g.add(roundedBox(0.65, 1.15, 1.8, sofaMat, -3.4 + sd * 2.45, 1.0, 3.4, 0.24));
   for (const sd of [-1, 1]) g.add(roundedBox(1.15, 0.85, 0.35, mat(sd < 0 ? 0xe9c46a : 0xd96c4f), -3.4 + sd * 1.5, 1.35, 3.85, 0.16));
-  addCollider(BERNAT_HOUSE.cx - 3.4, BERNAT_HOUSE.cz + 3.4, 2.7, 1.1);
+  addCollider(PLAYER_HOUSE.cx - 3.4, PLAYER_HOUSE.cz + 3.4, 2.7, 1.1);
   g.add(roundedBox(2.6, 0.5, 1.1, mat(0x6e4a2c), -3.4, 0.45, 0.9, 0.1)); // mesa baja
   tvScreenMat = new THREE.MeshStandardMaterial({ color: 0x1c3a5e, emissive: 0x2c6e9e, emissiveIntensity: 0.9, roughness: 0.25 });
   g.add(box(4.4, 2.5, 0.22, mat(0x14181e, 0.35), -3.4, 2.2, -1.9, false));
   g.add(box(4.05, 2.15, 0.1, tvScreenMat, -3.4, 2.2, -1.76, false));
   g.add(box(4.8, 0.55, 0.9, mat(0x5a4632), -3.4, 0.45, -1.85, false));
-  const tvSign = sign('📺 BernatCloud · Jellyfin', 4.4, 0.8,
+  const tvSign = sign('📺 CINE DE BUÑUEL', 4.4, 0.8,
     { bg: '#14181e', fg: '#7fc8e8', border: '#2c6e9e', font: 'bold 50px Arial,sans-serif' });
   tvSign.position.set(-3.4, 3.85, -1.8); g.add(tvSign);
-  // Cocina y rincón BernatCloud con rack de lucecitas
+  // Cocina y rincón de lectura con estantería de libros
   g.add(box(5.5, 1.15, 1.3, mat(0xd8dee2, 0.5), 4.9, 0.58, -5.1));
   g.add(box(5.7, 0.14, 1.5, mat(0x8a6a44), 4.9, 1.22, -5.1, false));
   g.add(box(1.5, 2.6, 1.2, mat(0xe8ecee, 0.4), 7.1, 1.3, -3.6)); // nevera
-  addCollider(BERNAT_HOUSE.cx + 4.9, BERNAT_HOUSE.cz - 5.1, 2.9, 0.85);
+  addCollider(PLAYER_HOUSE.cx + 4.9, PLAYER_HOUSE.cz - 5.1, 2.9, 0.85);
   const rack = new THREE.Group(); rack.position.set(7.2, 0, 1.8); g.add(rack);
-  rack.add(box(1.3, 3.2, 1.1, mat(0x22262b, 0.45), 0, 1.6, 0));
-  for (let i = 0; i < 6; i++) {
-    rack.add(box(1.1, 0.36, 0.08, mat(0x394048, 0.4), 0, 0.55 + i * 0.48, 0.58, false));
-    for (let j = 0; j < 4; j++)
-      rack.add(blob(0.045, new THREE.MeshStandardMaterial({ color: 0x51d88a, emissive: 0x2ea85c, emissiveIntensity: 2 }),
-        -0.42 + j * 0.28, 0.55 + i * 0.48, 0.64));
+  rack.add(box(1.3, 3.2, 1.1, mat(0x6e4a2c, 0.7), 0, 1.6, 0)); // estantería de madera
+  const bookCols = [0xb23a48, 0x2a7f8c, 0xe9c46a, 0x3f7d3a, 0x7a3b4a, 0xd96c4f];
+  for (let i = 0; i < 5; i++) {
+    rack.add(box(1.14, 0.08, 0.9, mat(0x8a6a44, 0.7), 0, 0.42 + i * 0.58, 0.08, false)); // balda
+    for (let j = 0; j < 6; j++)
+      rack.add(box(0.13, 0.42, 0.62, mat(bookCols[(i * 6 + j) % bookCols.length], 0.8),
+        -0.46 + j * 0.185, 0.67 + i * 0.58, 0.16, false)); // lomos de libros
   }
-  const rackSign = sign('🖥 BernatCloud', 2.6, 0.8,
-    { bg: '#14181e', fg: '#51d88a', border: '#2ea85c', font: 'bold 52px Arial,sans-serif' });
+  const rackSign = sign('📚 LIBROS', 2.6, 0.8,
+    { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 52px Arial,sans-serif' });
   rackSign.position.set(0, 3.7, 0.4); rack.add(rackSign);
-  addCollider(BERNAT_HOUSE.cx + 7.2, BERNAT_HOUSE.cz + 1.8, 0.85, 0.75);
+  addCollider(PLAYER_HOUSE.cx + 7.2, PLAYER_HOUSE.cz + 1.8, 0.85, 0.75);
   // Cama para dormir y guardar partida
   const bed = new THREE.Group(); bed.position.set(-6.2, 0, -4.2); g.add(bed);
   bed.add(roundedBox(2.6, 0.75, 4.4, mat(0x6e4a2c), 0, 0.45, 0, 0.14));
@@ -3257,20 +3258,12 @@ let boat = null;
   bed.add(roundedBox(2.45, 0.34, 2.7, mat(0x2a7f8c), 0, 1.12, 0.62, 0.16)); // manta
   bed.add(roundedBox(1.7, 0.42, 0.95, mat(0xffffff), 0, 1.28, -1.55, 0.2)); // almohada
   bed.add(box(2.6, 1.9, 0.3, mat(0x5a3a22), 0, 1.15, -2.25, false));
-  addCollider(BERNAT_HOUSE.cx - 6.2, BERNAT_HOUSE.cz - 4.2, 1.5, 2.4);
+  addCollider(PLAYER_HOUSE.cx - 6.2, PLAYER_HOUSE.cz - 4.2, 1.5, 2.4);
   const sleepSign = sign('🛏 DORMIR · Acción', 4.2, 1,
     { bg: '#274156', fg: '#ffd166', border: '#ffd166', font: 'bold 54px Arial,sans-serif' });
   sleepSign.position.set(-6.2, 3.1, -5.7); g.add(sleepSign);
-  // Parabólica y placas solares en el tejado (guiño homelab)
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
-    mat(0xe8ecee, 0.4));
-  dish.position.set(5.6, 8.6, -2); dish.rotation.set(2.4, 0, 0.5); casa.roofGroup.add(dish);
-  for (let i = 0; i < 3; i++) {
-    const panel = box(2.6, 0.12, 1.7, mat(0x1c3a5e, 0.25), -4.5 + i * 3, 8.15, 1.5, false);
-    panel.rotation.x = -0.42; casa.roofGroup.add(panel);
-  }
   // Garaje abierto junto a la casa: el coche que dejes queda guardado
-  const gx = BERNAT_HOUSE.garage.x, gz = BERNAT_HOUSE.garage.z;
+  const gx = PLAYER_HOUSE.garage.x, gz = PLAYER_HOUSE.garage.z;
   scene.add(box(11, 0.16, 13, groundMat(MAT.asphalt, 3, 3.5), gx, 0.08, gz, false));
   scene.add(box(11, 5.6, 0.45, facadeMat(0xe2d2b2), gx, 2.8, gz - 6.5));
   scene.add(box(0.45, 5.6, 13, facadeMat(0xe2d2b2), gx - 5.5, 2.8, gz));
@@ -3294,7 +3287,7 @@ let boat = null;
     }
   } catch (e) {}
 }
-const inGarage = (x, z) => Math.abs(x - BERNAT_HOUSE.garage.x) < 5.4 && Math.abs(z - BERNAT_HOUSE.garage.z) < 6.4;
+const inGarage = (x, z) => Math.abs(x - PLAYER_HOUSE.garage.x) < 5.4 && Math.abs(z - PLAYER_HOUSE.garage.z) < 6.4;
 // Barca de remos en la orilla del embalse, cogible con Acción
 {
   const g = new THREE.Group();
@@ -3375,8 +3368,8 @@ function updateInteriors(dt, t) {
     }
     if (inside && !interior.wasInside && interior.name === 'cbc')
       toast('🎬 Centro Buñuel: siéntate con Acción y mira la escena surrealista.', 3.4);
-    if (inside && !interior.wasInside && interior.name === 'casa-bernat')
-      toast('🏠 Tu casa, Bernat. Duerme en la cama para guardar y amanecer.', 3.4);
+    if (inside && !interior.wasInside && interior.name === 'casa-jugador')
+      toast('🏠 Tu casa. Duerme en la cama para guardar y amanecer.', 3.4);
     interior.wasInside = inside;
   }
   cinemaDrawT -= dt;
@@ -4321,12 +4314,12 @@ function contextAction() {
       return { label: `Comprar kebab en ${kebab.name} (${kebab.price} €, +salud)`, run: () => buyKebab(kebab) };
   if (dist2d(px, pz, ANDORRA.museum.door.x, ANDORRA.museum.door.z) < 6)
     return { label: state.museumVisits ? 'Visita guiada al Museo Minero MWINAS ⛏️' : 'Visita guiada al Museo Minero MWINAS ⛏️ (primera vez: +40 €)', run: visitMuseum };
-  // 1b2 · Interiores: cine, bar y casa de Bernat
+  // 1b2 · Interiores: cine, bar y casa del jugador
   if (dist2d(px, pz, -84, -20) < 7.5 && interiorAt(px, pz, 1)?.name === 'cbc')
     return { label: state.cinemaSeen ? 'Sentarse a ver la escena surrealista 🎬' : 'Sentarse a ver la escena surrealista 🎬 (primera vez: +30 €)', run: watchCinema };
   if (dist2d(px, pz, -24, 40.2) < 4.6 && interiorAt(px, pz, 1)?.name === 'bar')
     return { label: 'Pedir café y bocadillo en la barra ☕ (4 €, +salud)', run: buyCoffee };
-  if (dist2d(px, pz, BERNAT_HOUSE.cx - 6.2, BERNAT_HOUSE.cz - 4.2) < 5 && interiorAt(px, pz, 1)?.name === 'casa-bernat')
+  if (dist2d(px, pz, PLAYER_HOUSE.cx - 6.2, PLAYER_HOUSE.cz - 4.2) < 5 && interiorAt(px, pz, 1)?.name === 'casa-jugador')
     return { label: 'Dormir en tu cama 🛏 (guardar partida y amanecer)', run: sleepAtHome };
   if (boat && dist2d(px, pz, boat.x, boat.z) < 6.5)
     return { label: 'Coger la barca de remos 🛶', run: () => enterCar(boat) };
@@ -5629,7 +5622,7 @@ const TELEPORT_DESTINATIONS = [
   { name: 'Alcañiz 🥙', icon: '🥙', x: 800, z: 10, heading: Math.PI },
   { name: 'Andorra ⛏️', icon: '⛏️', x: -330, z: -600, heading: Math.PI },
   { name: 'Museo Minero MWINAS', icon: '⛏️', x: -272, z: -560, heading: 0 },
-  { name: 'Casa de Bernat 🏠', icon: '🏠', x: 96, z: 54, heading: Math.PI },
+  { name: 'Tu casa 🏠', icon: '🏠', x: 96, z: 54, heading: Math.PI },
   { name: 'Huerta del Guadalope', icon: '🌳', x: 424, z: 52, heading: -1.25 },
   { name: 'Almazara · aceite', icon: '🫒', x: -150, z: 148, heading: 0 },
   { name: 'Los Arcos', icon: '🌉', x: 196, z: 218, heading: 0.67 },
@@ -5662,7 +5655,7 @@ const MAP_LABELS = [
   { x: 430, z: 140, text: 'N-420', name: 'N-420 · a Alcañiz', ax: 430, az: 112, heading: 1.46 },
   { x: -140, z: -330, text: 'A-1407 Andorra', name: 'A-1407 · a Andorra', ax: -122, az: -330, heading: Math.PI },
   { x: ANDORRA.cx, z: ANDORRA.cz - 30, text: 'ANDORRA ⛏️', name: 'Andorra · plaza e iglesia de la Natividad', ax: -330, az: -600, heading: Math.PI, color: '#2b2f36' },
-  { x: 96, z: 42, text: 'CASA DE BERNAT 🏠', name: 'Casa de Bernat · calle Virgen del Campo', ax: 96, az: 54, heading: Math.PI, color: '#274156' },
+  { x: 96, z: 42, text: 'TU CASA 🏠', name: 'Tu casa · calle Virgen del Campo', ax: 96, az: 54, heading: Math.PI, color: '#274156' },
   { x: ANDORRA.museum.x, z: -548, text: 'MUSEO MINERO ⛏️', name: 'Museo Minero MWINAS', ax: -272, az: -560, heading: 0, color: '#2b2f36' },
   { x: -440, z: -668, text: 'CENTRAL TÉRMICA 🏭', name: 'Central Térmica de Andorra', ax: -388, az: -652, heading: -1.05, color: '#8c2f26' },
   { x: ANDORRA.ermita.x, z: ANDORRA.ermita.z, text: 'San Macario', name: 'Ermita de San Macario', ax: -252, az: -666, heading: 2.6 },
@@ -6070,7 +6063,7 @@ export const __test = { MISSIONS, POIS, ZONES, ROADS, groundHeight, roadNameAt, 
   contextAction, interact, collectMissionPickup, currentStep, startMission, completeStep, updateMissions,
   minimapDelta, drawMinimap, drawBigmap, setCamYaw: v => { camYaw = v; }, get camYaw() { return camYaw; },
   TELEPORT_DESTINATIONS, MAP_LABELS, bigmapLabelAt, teleportSel, teleportTo, ALCANIZ, kebabs, inKebab, kebabAt, buyKebab, updateKebabs,
-  ANDORRA, ANDORRA_LINES, updateAndorra, visitMuseum, interiors, interiorAt, BERNAT_HOUSE, inGarage,
+  ANDORRA, ANDORRA_LINES, updateAndorra, visitMuseum, interiors, interiorAt, PLAYER_HOUSE, inGarage,
   watchCinema, buyCoffee, sleepAtHome, updateInteriors, drawCinema, get boat() { return boat; }, BOAT_HOME, get mineCart() { return mineCart; }, get mineWheel() { return mineWheel; },
   findSafeTeleport, isSafeTeleportPoint, teleportInWater, teleportPlaceName,
   bigmapToWorld, toggleBigmap, teleportBlockedReason, inWater, deepWater, policeCars,

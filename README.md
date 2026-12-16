@@ -133,7 +133,7 @@ tambores—, butacas y carteles; sentarse con Acción da +30 € la primera
 vez), el **bar de la Plaza de España** (barra, mesas, camarero y tertulia;
 café y bocadillo por 4 € que recupera salud) y **tu casa en la calle
 Virgen del Campo** de Calanda, con su rótulo de calle: salón con sofá,
-tele con BernatCloud/Jellyfin, cocina, rack de servidores y cama para
+tele con cine de Buñuel, cocina, estantería de libros y cama para
 **dormir con Acción** (guardas partida, amaneces a las 8:00 con la salud a
 tope y sin estrellas). Junto a la casa, el **garaje**: el coche o bici que
 dejes dentro queda **guardado entre sesiones**.
@@ -333,7 +333,7 @@ README.md    Este archivo
 
 ## Hoja de ruta
 
-- [x] Interiores visitables: iglesia, Centro Buñuel (cine), bar y casa de Bernat con garaje.
+- [x] Interiores visitables: iglesia, Centro Buñuel (cine), bar y casa del jugador con garaje.
 - [x] Andorra (Teruel) con Museo Minero y central térmica visitable.
 - [ ] Minijuego surrealista dentro del Centro Buñuel.
 - [ ] Semana Santa: procesión y rompida multitudinaria en la plaza.
