@@ -22,8 +22,8 @@ ni assets de ninguna saga comercial.
 > las Matas y la A-1407 a Andorra, el embalse al sur entre sierras y el pinar
 > del Desierto de Calanda con su convento al noroeste.
 
-La versión clásica 2D cenital, «Calanda: Rompida», vive en su propio
-repositorio: https://berniboom22.github.io/calanda-rompida/
+La versión clásica 2D cenital, «Buñuel City Classic», vive en su propio
+repositorio: https://berniboom22.github.io/bunuel-city-classic/
 
 ## Cómo jugar
 
@@ -88,8 +88,10 @@ con estrellas de búsqueda. Es la ciudad sin ley, pero no tanto. 🚔
 - **Mundo vivo**: tráfico con IA por rutas que frena y pita, 26 peatones que
   pasean y se apartan, policía con sirenas y detención.
 - **Ciclo día/noche** con sol, luna, estrellas, nubes, sombras, farolas y
-  ventanas encendidas; sonido procedural (motor, claxon, tambor de la
-  Rompida cerca de la plaza, sirenas, recogidas).
+  ventanas encendidas; música de fondo procedural de guitarra española
+  suave y efectos (motor, claxon, sirenas, recogidas; el tambor solo suena
+  en la misión de la Rompida), activables y desactivables con el botón
+  🔊/🔇 o la tecla `M` (el estado se recuerda).
 - **HUD moderno**: minimapa circular con norte y marcadores, zona actual,
   salud, dinero, reloj, estrellas, velocidad, carteles de 20 lugares
   históricos y mapa completo con rótulos.

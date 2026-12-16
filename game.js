@@ -1,5 +1,5 @@
 // ============================================================================
-// BUÑUEL CITY — La ciudad de Buñuel. Sandbox 3D original en el navegador.
+// BUÑUEL CITY — La ciudad sin ley. Sandbox 3D original en el navegador.
 // Recreación estilizada de Calanda (Teruel), pueblo natal de Luis Buñuel,
 // con Three.js. Todo procedural: sin assets externos (salvo Three.js por
 // CDN) y sin IP de ninguna saga comercial. Historia y lugares reales del
@@ -20,8 +20,10 @@ const srange = (a, b) => a + srand() * (b - a);
 function angLerp(a, b, t) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
 
 const SAVE_KEY = 'bunuel-city-v1';
+const MUTE_KEY = 'bunuel-city-muted';
+function loadMuted() { try { return localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { return false; } }
 const state = {
-  playing: false, paused: false, bigmap: false, muted: false,
+  playing: false, paused: false, bigmap: false, muted: loadMuted(),
   money: 60, health: 100, wanted: 0, wantedTimer: 0,
   time: 10.2, mission: 0, step: 0, missionTimer: -1, collected: 0,
   inCar: null, bust: 0, zone: '', poi: null, dialogQueue: [], dialogT: 0, camMode: 0,
@@ -939,51 +941,149 @@ function spawnParticles(x, y, z, color, n = 14, speed = 4, life = 1.1, gravity =
 }
 
 // --- Sonido procedural ------------------------------------------------------
-let AC = null, engineOsc = null, engineGain = null, sirenOsc = null, sirenGain = null;
+// Un solo AudioContext, creado/reanudado tras un gesto del usuario.
+// Cadena: música y efectos -> master -> compresor/limitador -> salida.
+// Sin percusión ambiental en bucle: el tambor solo suena en la misión de la
+// Rompida. De fondo, una musiquita suave de guitarra española (cadencia
+// andaluza Am-G-F-E arpegiada) a volumen bajo.
+let AC = null, masterGain = null, musicGain = null, sfxGain = null, musicDelay = null;
+let engineOsc = null, engineGain = null, sirenOsc = null, sirenGain = null;
 function initAudio() {
-  if (AC) { AC.resume(); return; }
+  if (AC) { AC.resume(); startMusic(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 8;
+    comp.attack.value = 0.003; comp.release.value = 0.24;
+    comp.connect(AC.destination);
+    masterGain = AC.createGain();
+    masterGain.gain.value = state.muted ? 0 : 0.9;
+    masterGain.connect(comp);
+    musicGain = AC.createGain(); musicGain.gain.value = 0.55; musicGain.connect(masterGain);
+    sfxGain = AC.createGain(); sfxGain.gain.value = 0.9; sfxGain.connect(masterGain);
+    // Eco suave para que la guitarra respire sin embarrar
+    musicDelay = AC.createDelay(1); musicDelay.delayTime.value = 0.34;
+    const fb = AC.createGain(); fb.gain.value = 0.22;
+    const wet = AC.createGain(); wet.gain.value = 0.35;
+    musicDelay.connect(fb).connect(musicDelay);
+    musicDelay.connect(wet).connect(musicGain);
     engineOsc = AC.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 55;
     const filter = AC.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
     engineGain = AC.createGain(); engineGain.gain.value = 0;
-    engineOsc.connect(filter).connect(engineGain).connect(AC.destination); engineOsc.start();
+    engineOsc.connect(filter).connect(engineGain).connect(sfxGain); engineOsc.start();
     sirenOsc = AC.createOscillator(); sirenOsc.type = 'triangle'; sirenOsc.frequency.value = 760;
     sirenGain = AC.createGain(); sirenGain.gain.value = 0;
-    sirenOsc.connect(sirenGain).connect(AC.destination); sirenOsc.start();
+    sirenOsc.connect(sirenGain).connect(sfxGain); sirenOsc.start();
+    startMusic();
   } catch (e) { AC = null; }
 }
-function tone(freq, dur = 0.18, type = 'sine', vol = 0.16, slideTo = null, delay = 0) {
+function setMuted(m) {
+  state.muted = m;
+  try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch (e) {}
+  const btn = $('btn-mute');
+  if (btn) { btn.textContent = m ? '🔇' : '🔊'; btn.title = m ? 'Activar sonido (M)' : 'Silencio (M)'; }
+  if (AC && masterGain) masterGain.gain.setTargetAtTime(m ? 0 : 0.9, AC.currentTime, 0.05);
+  if (m) {
+    if (engineGain) engineGain.gain.value = 0;
+    if (sirenGain) sirenGain.gain.value = 0;
+  } else if (AC) { AC.resume(); startMusic(); }
+}
+function tone(freq, dur = 0.18, type = 'sine', vol = 0.12, slideTo = null, delay = 0) {
   if (!AC || state.muted) return;
   const t0 = AC.currentTime + delay;
   const o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t0);
   if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+  // Ataque suave: sin el «clic» de empezar a volumen pleno
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(Math.min(vol, 0.18), t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(sfxGain || AC.destination); o.start(t0); o.stop(t0 + dur + 0.05);
 }
-function noiseBurst(dur = 0.25, vol = 0.25, freq = 900) {
+function noiseBurst(dur = 0.25, vol = 0.18, freq = 900) {
   if (!AC || state.muted) return;
-  const len = Math.floor(AC.sampleRate * dur);
+  const len = Math.max(1, Math.floor(AC.sampleRate * dur));
   const buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
   const src = AC.createBufferSource(); src.buffer = buf;
   const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
-  const g = AC.createGain(); g.gain.value = vol;
-  src.connect(f).connect(g).connect(AC.destination); src.start();
+  const g = AC.createGain(), t0 = AC.currentTime;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(Math.min(vol, 0.22), t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(sfxGain || AC.destination); src.start();
 }
 const sfx = {
-  pickup: () => { tone(880, 0.12, 'sine', 0.14); tone(1320, 0.16, 'sine', 0.12, null, 0.08); },
-  money: () => { tone(1180, 0.1, 'triangle', 0.15); tone(1560, 0.18, 'triangle', 0.15, null, 0.09); },
-  mission: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.32, 'triangle', 0.16, null, i * 0.13)),
-  horn: () => { tone(392, 0.42, 'square', 0.07); tone(494, 0.42, 'square', 0.06); },
-  crash: v => noiseBurst(0.3, clamp(v, 0.05, 0.4), 700),
-  drum: () => { tone(96, 0.34, 'sine', 0.5, 52); noiseBurst(0.09, 0.16, 2600); },
-  jump: () => tone(320, 0.16, 'sine', 0.07, 560),
-  door: () => { noiseBurst(0.1, 0.14, 500); tone(140, 0.14, 'sine', 0.12, 80); },
-  step: () => noiseBurst(0.05, 0.03, 800),
+  pickup: () => { tone(880, 0.12, 'sine', 0.10); tone(1320, 0.16, 'sine', 0.09, null, 0.08); },
+  money: () => { tone(1180, 0.1, 'triangle', 0.11); tone(1560, 0.18, 'triangle', 0.11, null, 0.09); },
+  mission: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.32, 'triangle', 0.12, null, i * 0.13)),
+  horn: () => { tone(392, 0.42, 'square', 0.045); tone(494, 0.42, 'square', 0.04); },
+  crash: v => noiseBurst(0.3, clamp(v, 0.04, 0.22), 700),
+  // Solo en la misión de la Rompida, nunca de ambiente en bucle
+  drum: () => { tone(96, 0.3, 'sine', 0.2, 56); noiseBurst(0.07, 0.06, 2400); },
+  jump: () => tone(320, 0.16, 'sine', 0.05, 560),
+  door: () => { noiseBurst(0.1, 0.09, 500); tone(140, 0.14, 'sine', 0.09, 80); },
+  step: () => noiseBurst(0.05, 0.015, 800),
 };
-let drumBeatT = 0;
+
+// --- Música de fondo: guitarra española suave (cadencia andaluza) -----------
+// Am - G - F - E, arpegios tranquilos con una melodía sencilla por encima.
+// Planificador con adelanto: programa notas por anticipado, sin depender del
+// frame rate y sin disparar sonidos cada frame.
+const MUSIC = { timer: null, step: 0, nextTime: 0, bpm: 84 };
+const MUSIC_CHORDS = [ // notas MIDI: fundamental, quinta, octava, tercera, novena
+  [45, 52, 57, 60, 64], // Am
+  [43, 50, 55, 59, 62], // G
+  [41, 48, 53, 57, 60], // F
+  [40, 47, 52, 56, 59], // E
+];
+const MUSIC_ARP = [0, 2, 1, 3, 2, 4, 3, 2]; // patrón de arpegio (corcheas)
+const MUSIC_MELODY = [ // una frase por compás, 0 = silencio
+  [69, 0, 0, 67, 0, 64, 0, 0],
+  [67, 0, 0, 62, 0, 59, 0, 0],
+  [65, 0, 0, 60, 0, 57, 0, 0],
+  [64, 0, 0, 63, 0, 0, 59, 0],
+];
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+function pluck(midi, t0, vol, dur) {
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1900;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  f.connect(g); g.connect(musicGain); if (musicDelay) g.connect(musicDelay);
+  const o1 = AC.createOscillator(); o1.type = 'triangle'; o1.frequency.value = midiHz(midi);
+  const o2 = AC.createOscillator(); o2.type = 'sine'; o2.frequency.value = midiHz(midi) * 2;
+  const g2 = AC.createGain(); g2.gain.value = 0.3;
+  o1.connect(f); o2.connect(g2).connect(f);
+  o1.start(t0); o2.start(t0); o1.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+}
+function scheduleMusic() {
+  if (!AC || state.muted) return;
+  const eighth = 60 / MUSIC.bpm / 2;
+  while (MUSIC.nextTime < AC.currentTime + 0.7) {
+    const bar = Math.floor(MUSIC.step / 8) % 4, beat = MUSIC.step % 8;
+    const chord = MUSIC_CHORDS[bar];
+    // Bajo suave al empezar el compás y arpegio a volumen bajo
+    if (beat === 0) pluck(chord[0] - 12, MUSIC.nextTime, 0.075, 1.6);
+    pluck(chord[MUSIC_ARP[beat]], MUSIC.nextTime, beat % 2 ? 0.038 : 0.05, 1.1);
+    const mel = MUSIC_MELODY[bar][beat];
+    if (mel) pluck(mel, MUSIC.nextTime, 0.055, 1.4);
+    MUSIC.nextTime += eighth;
+    MUSIC.step++;
+  }
+}
+function startMusic() {
+  if (!AC || MUSIC.timer) return;
+  MUSIC.nextTime = AC.currentTime + 0.1;
+  MUSIC.timer = setInterval(() => {
+    if (!AC) return;
+    if (state.muted) { MUSIC.nextTime = AC.currentTime + 0.1; return; }
+    if (MUSIC.nextTime < AC.currentTime) MUSIC.nextTime = AC.currentTime + 0.05;
+    scheduleMusic();
+  }, 240);
+  scheduleMusic();
+}
 
 // --- Cadena de misiones: la historia de Calanda, con Buñuel de hilo --------
 const MISSIONS = [
@@ -1203,12 +1303,7 @@ function updateHUD() {
     $('speed').textContent = Math.round(Math.abs(state.inCar.speed) * 3.6) + ' km/h';
   } else $('speed').classList.add('hidden');
 }
-function toggleMute() {
-  state.muted = !state.muted;
-  $('btn-mute').textContent = state.muted ? '🔇' : '🔊';
-  if (engineGain) engineGain.gain.value = 0;
-  if (sirenGain) sirenGain.gain.value = 0;
-}
+function toggleMute() { initAudio(); setMuted(!state.muted); }
 function togglePause(force) {
   state.paused = force !== undefined ? force : !state.paused;
   $('pause-screen').classList.toggle('hidden', !state.paused);
@@ -1219,6 +1314,7 @@ function toggleBigmap() {
   if (state.bigmap) drawBigmap();
 }
 $('btn-mute').onclick = toggleMute;
+setMuted(state.muted); // refleja el estado guardado en el botón 🔊/🔇
 $('btn-pause').onclick = () => togglePause();
 $('btn-map').onclick = toggleBigmap;
 $('btn-camera').onclick = () => { state.camMode = (state.camMode + 1) % 3; };
@@ -1658,7 +1754,7 @@ function updatePolice(dt, t) {
   }
   if (sirenGain) {
     const anyClose = policeCars.some(c => c.active && dist2d(c.x, c.z, px, pz) < 85);
-    sirenGain.gain.value = (!state.muted && anyClose) ? 0.028 : 0;
+    sirenGain.gain.setTargetAtTime((!state.muted && anyClose) ? 0.02 : 0, AC ? AC.currentTime : 0, 0.08);
     if (sirenOsc) sirenOsc.frequency.value = 720 + Math.sin(t * 5.2) * 190;
   }
 }
@@ -1696,13 +1792,11 @@ function updateSky(dt) {
   }
   for (const c of clouds) { c.position.x += dt * 2.1; if (c.position.x > 720) c.position.x = -720; }
   for (const w of waterMeshes) w.position.y = (w.geometry.type === 'CircleGeometry' ? 0.35 : 0.12) + Math.sin(performance.now() * 0.0012 + w.position.x * 0.05) * 0.045;
-  drumBeatT -= dt;
-  if (drumBeatT <= 0 && dist2d(px, pz, 0, 10) < 85 && state.playing && !state.muted) { sfx.drum(); drumBeatT = 1.7; }
   if (engineGain && engineOsc) {
     if (state.inCar && !state.muted) {
-      engineGain.gain.value = 0.035 + Math.abs(state.inCar.speed) / 38 * 0.05;
+      engineGain.gain.setTargetAtTime(0.028 + Math.abs(state.inCar.speed) / 38 * 0.04, AC.currentTime, 0.06);
       engineOsc.frequency.value = 52 + Math.abs(state.inCar.speed) * 3.4 + (inputVector().y < 0 ? 14 : 0);
-    } else engineGain.gain.value = 0;
+    } else engineGain.gain.setTargetAtTime(0, AC.currentTime, 0.06);
   }
 }
 const camTarget = new THREE.Vector3(0, 2, 26);
